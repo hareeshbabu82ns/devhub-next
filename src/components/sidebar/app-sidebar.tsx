@@ -17,7 +17,7 @@ import { Icons } from "../utils/icons";
 import { cn } from "@/lib/utils";
 import { useSidebarMinimized } from "@/hooks/use-config";
 import { useSession } from "next-auth/react";
-import { Orbit, Sparkles } from "lucide-react";
+import { Orbit, Sparkles, Telescope } from "lucide-react";
 import type { NavItemProps } from "./components/nav-main";
 
 const getNavItems = (isAdmin: boolean): NavItemProps[] => {
@@ -48,6 +48,11 @@ const getNavItems = (isAdmin: boolean): NavItemProps[] => {
       title: "Universe",
       path: "/universe",
       icon: <Orbit className="size-4 stroke-2 text-inherit" />,
+    },
+    {
+      title: "Canon",
+      path: "/universe/canon",
+      icon: <Telescope className="size-4 stroke-2 text-inherit" />,
     },
     {
       title: "Dictionary",

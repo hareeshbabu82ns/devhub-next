@@ -12,6 +12,7 @@ import { GenericSampleScraper } from "./scraper-generic-sample";
 import { ScraperSthotranidhi } from "./scraper-sthotra-nidhi";
 import { ScraperSanskritSahitya } from "./scraper-sanskrit-sahitya";
 import { ScraperSacredTexts } from "./scraper-sacred-texts";
+import { ScraperVisvarupa } from "./scraper-visvarupa";
 import { useSearchParamsUpdater } from "@/hooks/use-search-params-updater";
 import { DictionaryManager } from "@/components/features/dictionary/dictionary-manager";
 
@@ -57,6 +58,12 @@ const navItems = [
   {
     id: "sanskrit-sahitya",
     label: "Sanskrit Sahitya: capture & build",
+    group: "Others",
+    status: "available",
+  },
+  {
+    id: "visvarupa",
+    label: "Viśvarūpa packs: select & import",
     group: "Others",
     status: "available",
   },
@@ -156,6 +163,8 @@ export function ScraperLayout() {
         return <ScraperSthotranidhi />;
       case "sanskrit-sahitya":
         return <ScraperSanskritSahitya />;
+      case "visvarupa":
+        return <ScraperVisvarupa />;
       case "bhagavatam":
       case "vedas":
       case "upanishads":

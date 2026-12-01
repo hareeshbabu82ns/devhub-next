@@ -124,6 +124,12 @@ umount /_data/dev/home-hub/data/mnt_books
 
 ```
 
+### Deploy Github Secrets
+```sh
+gh secret set DEPLOYMENT_APP_UUID --body "cgckww8wg8ckcwoco848wgko"
+gh secret set -f ~/.ssh/.coolify.env
+```
+
 ### TODOs
 
 - TODO remove extra fetching of relation data from readEntity as relations are fetched using IDs in the edit mode

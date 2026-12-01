@@ -1,0 +1,149 @@
+/* ══ Canon ════════════════════════════════════════════════════════════════════════════════════════════
+   A bookplate × celestial-diagram look for the Sanskrit canon pages (/universe/canon), after Viśvarūpa's
+   design language: ink & parchment neutrals, one gilt accent, vermilion for cause and effect, slate for
+   structure; hairlines, generous margins, no glows and no gradients on data. Dark is obsidian, light is
+   parchment, following the app theme. Everything is scoped to .canon.
+   ═════════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+.canon {
+  --cn-bg: #0b0a08;
+  --cn-bg-2: #100e0b;
+  --cn-surface: #15130f;
+  --cn-surface-2: #1c1914;
+  --cn-line: rgba(232, 221, 196, 0.08);
+  --cn-line-2: rgba(232, 221, 196, 0.15);
+  --cn-line-3: rgba(232, 221, 196, 0.28);
+  --cn-text: #ece4d1;
+  --cn-text-2: #c3b9a4;
+  --cn-text-3: #8f8775;
+  --cn-text-4: #5f594d;
+  --cn-gilt: #c9a45c;
+  --cn-gilt-2: #e3c584;
+  --cn-gilt-soft: rgba(201, 164, 92, 0.12);
+  --cn-gilt-line: rgba(201, 164, 92, 0.45);
+  --cn-vermilion: #d2643f;
+  --cn-vermilion-soft: rgba(210, 100, 63, 0.13);
+  --cn-slate: #7e8a92;
+  --cn-vignette: radial-gradient(120% 80% at 50% -10%, rgba(201, 164, 92, 0.06), transparent 60%);
+  --cn-display: var(--canon-display), "Cormorant Garamond", Garamond, "Times New Roman", serif;
+  --cn-serif: var(--canon-serif), "Source Serif 4", Georgia, serif;
+  --cn-deva: var(--canon-deva), "Tiro Devanagari Sanskrit", "Shobhika", "Noto Serif Devanagari", serif;
+  --cn-mono: var(--canon-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  background: var(--cn-vignette), var(--cn-bg);
+  color: var(--cn-text);
+  font-family: var(--cn-serif);
+  min-height: 100%;
+  color-scheme: dark;
+}
+
+html:not(.dark) .canon {
+  --cn-bg: #f1ebdf;
+  --cn-bg-2: #ebe4d6;
+  --cn-surface: #f8f4ec;
+  --cn-surface-2: #efe8db;
+  --cn-line: rgba(40, 32, 20, 0.08);
+  --cn-line-2: rgba(40, 32, 20, 0.15);
+  --cn-line-3: rgba(40, 32, 20, 0.28);
+  --cn-text: #1c1813;
+  --cn-text-2: #463e33;
+  --cn-text-3: #716756;
+  --cn-text-4: #a39883;
+  --cn-gilt: #8e6a24;
+  --cn-gilt-2: #6f5016;
+  --cn-gilt-soft: rgba(142, 106, 36, 0.1);
+  --cn-gilt-line: rgba(142, 106, 36, 0.45);
+  --cn-vermilion: #ad4426;
+  --cn-vermilion-soft: rgba(173, 68, 38, 0.1);
+  --cn-slate: #6b7780;
+  --cn-vignette: radial-gradient(120% 80% at 50% -10%, rgba(142, 106, 36, 0.08), transparent 60%);
+  color-scheme: light;
+}
+
+/* the cosmic stage (atlas, hero) stays obsidian in both themes */
+.canon .cn-stage {
+  --cn-bg: #0b0a08;
+  --cn-text: #ece4d1;
+  --cn-text-2: #c3b9a4;
+  --cn-text-3: #8f8775;
+  --cn-line: rgba(232, 221, 196, 0.08);
+  --cn-line-2: rgba(232, 221, 196, 0.15);
+  --cn-gilt: #c9a45c;
+  --cn-gilt-2: #e3c584;
+  --cn-gilt-line: rgba(201, 164, 92, 0.45);
+  background: radial-gradient(80% 70% at 50% 40%, rgba(201, 164, 92, 0.07), transparent 70%), #0b0a08;
+  color: var(--cn-text);
+}
+
+.canon a { color: inherit; }
+
+/* ── type */
+.cn-display { font-family: var(--cn-display); font-weight: 500; letter-spacing: 0.005em; line-height: 1.05; }
+.cn-eyebrow {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--cn-gilt);
+}
+.cn-deva { font-family: var(--cn-deva); line-height: 1.75; }
+.cn-iast { font-family: var(--cn-serif); font-style: italic; color: var(--cn-text-2); }
+.cn-mono { font-family: var(--cn-mono); font-size: 0.78em; letter-spacing: 0.02em; }
+.cn-muted { color: var(--cn-text-3); }
+.cn-gilt { color: var(--cn-gilt); }
+
+/* ── rules & frames */
+.cn-rule { height: 1px; background: linear-gradient(90deg, transparent, var(--cn-gilt-line), transparent); border: 0; }
+.cn-rule-orn {
+  display: flex; align-items: center; gap: 14px; color: var(--cn-gilt);
+}
+.cn-rule-orn::before, .cn-rule-orn::after { content: ""; flex: 1; height: 1px; background: var(--cn-gilt-line); }
+.cn-panel { background: var(--cn-surface); border: 1px solid var(--cn-line-2); border-radius: 2px; }
+.cn-plate {
+  position: relative; overflow: hidden; border-radius: 2px; background: var(--cn-surface);
+  border: 1px solid var(--cn-line-2); outline: 1px solid var(--cn-gilt-line); outline-offset: -6px;
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.35s;
+}
+.cn-plate:hover { transform: translateY(-3px); border-color: var(--cn-gilt-line); }
+.cn-plate-art { aspect-ratio: 3 / 2; width: 100%; object-fit: cover; display: block; background: #0b0a08; }
+
+/* ── chips & badges */
+.cn-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 7px; border-radius: 999px;
+  border: 1px solid var(--cn-line-2); background: var(--cn-surface-2); font-size: 13px; line-height: 1.5;
+  white-space: nowrap; text-decoration: none; transition: border-color 0.2s, background 0.2s;
+}
+.cn-chip:hover { border-color: var(--cn-gilt-line); background: var(--cn-gilt-soft); }
+.cn-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+.cn-locus {
+  font-family: var(--cn-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 2px; color: var(--cn-gilt);
+  border: 1px solid var(--cn-gilt-line); background: var(--cn-gilt-soft); text-decoration: none; white-space: nowrap;
+}
+.cn-locus:hover { color: var(--cn-gilt-2); }
+.cn-pred { font-style: italic; color: var(--cn-text-3); }
+.cn-pred-causal { color: var(--cn-vermilion); }
+
+/* ── verse */
+.cn-verse { padding: 28px 0 30px; border-bottom: 1px solid var(--cn-line); scroll-margin-top: 80px; }
+.cn-verse:target { background: linear-gradient(90deg, var(--cn-gilt-soft), transparent 70%); }
+.cn-verse-dev { font-size: clamp(20px, 2.1vw, 26px); white-space: pre-line; }
+.cn-verse-iast { margin-top: 6px; font-size: 15px; white-space: pre-line; }
+.cn-verse-en { margin-top: 12px; font-size: 16.5px; line-height: 1.65; color: var(--cn-text-2); max-width: 68ch; }
+.cn-quote { font-family: var(--cn-serif); font-style: italic; color: var(--cn-text-2); }
+.cn-quote::before { content: "“"; color: var(--cn-gilt); }
+.cn-quote::after { content: "”"; color: var(--cn-gilt); }
+
+/* ── engraving fallback art */
+.cn-engraving { display: block; width: 100%; height: 100%; color: var(--cn-gilt); }
+.cn-engraving .fine { stroke: currentColor; stroke-opacity: 0.35; fill: none; stroke-width: 0.6; }
+.cn-engraving .main { stroke: currentColor; stroke-opacity: 0.85; fill: none; stroke-width: 1.1; }
+.cn-engraving .star { fill: #e3c584; }
+
+/* ── atlas */
+.cn-atlas text { font-family: var(--cn-serif); fill: var(--cn-text-2); }
+.cn-atlas .hub { transition: opacity 0.2s; }
+.cn-atlas .dim { opacity: 0.12; }
+
+/* ── motion */
+@keyframes cn-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.cn-rise { animation: cn-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .cn-rise, .cn-plate { animation: none; transition: none; }
+}

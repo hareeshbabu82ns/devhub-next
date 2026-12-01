@@ -388,6 +388,13 @@ export default function UniverseView() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/universe/canon"
+            className="shrink-0 rounded border px-2 py-1 text-sm hover:bg-muted"
+            title="Viśvarūpa's canon of nine texts, read from data/visvarupa"
+          >
+            Canon
+          </Link>
           <UniverseNodePicker
             entries={entries}
             colorOf={colorOf}

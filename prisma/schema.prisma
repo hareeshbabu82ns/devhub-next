@@ -266,35 +266,35 @@ model SahityaSource {
 // Every book, chapter and data row of a work exactly as it is in the source,
 // so entities can be rebuilt at any time without the source files.
 model SahityaRawRecord {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  work        String
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  work         String
   // stable key within the work: "b:1", "c:1.2", "v:1.2:17", "t:1.2:17:1"
-  key         String
+  key          String
   // "book" | "chapter" | "row"
-  kind        String
+  kind         String
   // reading order across the whole work (books, then chapters, then rows)
-  seq         Int
+  seq          Int
   // chapter number of a row, or the number of a book / chapter
-  ref         String?
+  ref          String?
   // source file the row came from
-  file        String?
+  file         String?
   // the source object, every key, untouched
-  row         Json     @db.Json
+  row          Json     @db.Json
   // hash of row, to tell changed rows on a re-capture
-  hash        String
+  hash         String
   // capture run that last saw this record
-  runId       String?
+  runId        String?
   // no longer in the source; its entity is removed by the next build
-  removed     Boolean  @default(false)
+  removed      Boolean  @default(false)
   // build plan: parent record key ("" = the work's root) and position under it
-  parentKey   String?
-  pos         Int?
+  parentKey    String?
+  pos          Int?
   // entity built from this record, and a hash of what was written to it
   // (a different hash on the entity now means it was edited by hand)
-  entityId    String?  @db.ObjectId
-  builtHash   String?
+  entityId     String?  @db.ObjectId
+  builtHash    String?
   builtVersion Int?
-  importedAt  DateTime @default(now())
+  importedAt   DateTime @default(now())
 
   @@unique([work, key], map: "sahitya_raw_work_key_uq")
   @@index([work, seq], map: "sahitya_raw_work_seq_idx")
@@ -302,6 +302,7 @@ model SahityaRawRecord {
   @@index([entityId], map: "sahitya_raw_entity_idx")
   @@map("SahityaRawRecords")
 }
+
 //********** Sanskrit Sahitya End **********//
 
 //********** Entities End **********//
@@ -322,28 +323,28 @@ model Language {
 
 //********** Dictionary Begin **********//
 model DictionaryWord {
-  id          String               @id @default(auto()) @map("_id") @db.ObjectId
-  wordIndex   Int
-  wordLnum    Int?                 @default(0) // Line number in the source text, if applicable
-  origin      String
-  word        LanguageValueType[]
-  description LanguageValueType[]
-  attributes  AttributeValueType[]
-  phonetic    String
+  id               String               @id @default(auto()) @map("_id") @db.ObjectId
+  wordIndex        Int
+  wordLnum         Int?                 @default(0) // Line number in the source text, if applicable
+  origin           String
+  word             LanguageValueType[]
+  description      LanguageValueType[]
+  attributes       AttributeValueType[]
+  phonetic         String
   // Imported entries: a small pointer to the original row in DictRawEntries
   // ({ key, table, lnum }). Older imports hold the whole original row here.
-  sourceData  Json?                @db.Json
+  sourceData       Json?                @db.Json
   // Key of the original row in DictRawEntries (origin + sourceKey)
-  sourceKey   String?
+  sourceKey        String?
   // Every word of the headword and the whole meaning, in every script, for
   // the full-text index. Never returned to readers.
-  searchText  String?
+  searchText       String?
   // Processor version that built this entry; older versions need a rebuild
   processorVersion Int?
   // Set when someone edits or adds the entry by hand; rebuilds keep it
-  editedAt    DateTime?
-  createdAt   DateTime             @default(now())
-  updatedAt   DateTime             @updatedAt
+  editedAt         DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
 
   @@unique([wordIndex, origin])
   // Core indexes optimized for different search patterns
@@ -361,26 +362,26 @@ model DictionaryWord {
 // One per dictionary: where its originals came from and the state of the
 // two stages (originals captured → search entries built).
 model DictionarySource {
-  id               String    @id @default(auto()) @map("_id") @db.ObjectId
-  origin           String    @unique
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  origin          String    @unique
   // Source file and table the originals were captured from
-  sourceFile       String?
-  sourceTable      String?
-  columns          String[]
+  sourceFile      String?
+  sourceTable     String?
+  columns         String[]
   // "rowid" or the column used as each row's key (e.g. "lnum")
-  keyColumn        String?
+  keyColumn       String?
   // File size + mtime at capture, to spot a changed source file
-  sourceSignature  String?
-  rawCount         Int       @default(0)
-  capturedAt       DateTime?
+  sourceSignature String?
+  rawCount        Int       @default(0)
+  capturedAt      DateTime?
   // Abbreviations, authorities, source notes from companion tables
-  extras           Json?     @db.Json
-  entryCount       Int       @default(0)
-  builtAt          DateTime?
-  builtVersion     Int?
-  lastError        String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  extras          Json?     @db.Json
+  entryCount      Int       @default(0)
+  builtAt         DateTime?
+  builtVersion    Int?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@map("DictSources")
 }
@@ -513,10 +514,18 @@ model RagChunk {
 
 type TypeRagMention {
   // RagConcept.key
-  key String
+  key   String
   // MENTIONS | DEFINES | SPOKEN_BY | ADDRESSES | DEPICTS
-  rel String
-  why String?
+  rel   String
+  why   String?
+  // set when an importer wrote it ("visvarupa:mbh"); the AI build keeps these
+  src   String?
+  // the importer's own predicate (TEACHES, HAS_RISHI…), finer than `rel`
+  pred  String?
+  // verse address in the source graph ("mbh:5.186.11")
+  locus String?
+  // verbatim words of the verse the claim rests on
+  quote String?
 }
 
 // A character, concept, place or state of mind found by the model. Shared by
@@ -535,10 +544,21 @@ model RagConcept {
   count       Int      @default(0)
   model       String   @default("")
   vector      Bytes?
+  // short English gloss ("wealth, purpose")
+  en          String?
+  // finer kind from an imported graph: boon, curse, vow, dilemma, practice, group…
+  class       String?
+  // importers that contributed it ("visvarupa:mbh"); kept by AI rebuilds even
+  // when no verse mentions it
+  sources     String[] @default([])
+  // importer extras: source ids, mention counts, sub-class
+  props       Json?
 
   updatedAt DateTime @updatedAt
 
   @@index([kind, count(sort: Desc)])
+  @@index([class])
+  @@index([sources])
   @@map("RagConcepts")
 }
 
@@ -553,11 +573,77 @@ model RagRelation {
   entityId String  @db.ObjectId
   parentId String? @db.ObjectId
 
+  // ── provenance, set by importers (all optional; the AI build leaves them empty)
+  // predicate in the source vocabulary: FATHER_OF, CURSED_BY, LEADS_TO…
+  pred   String?
+  // family of the predicate: kinship, conflict, karma, causal, doctrine…
+  family String?
+  // text | commentary | editorial | derived | adapter
+  basis  String?
+  // 0..1
+  conf   Float?
+  // auto | review | approved
+  status String?
+  // causal | structural | curated
+  layer  String?
+  // verbatim words of the verse the claim rests on
+  quote  String?
+  // every verse address the claim cites ("mbh:5.186.11"); entityId is the first that maps
+  loci   String[] @default([])
+  // importer that wrote it ("visvarupa:mbh"); the AI build keeps these rows
+  source String?
+
   @@index([from])
   @@index([to])
   @@index([parentId])
   @@index([entityId])
+  @@index([source])
+  @@index([pred])
   @@map("RagRelations")
+}
+
+// One per Viśvarūpa Tradition Pack that has been planned or imported
+// (src/lib/visvarupa). The pack files stay in data/visvarupa; this keeps the
+// options and counts of the last run so an import can be repeated.
+model VisvarupaPack {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  // folder name in packs/, e.g. "mahabharata"
+  slug         String    @unique
+  // the pack's short id used in node ids, e.g. "mbh"
+  packId       String
+  title        String
+  // git commit of the clone at the last import
+  revision     String?
+  // ImportOptions of the last run
+  options      Json?
+  // counts written by the last run
+  result       Json?
+  // root entity of the text built from the pack's own corpus, if any
+  rootEntityId String?   @db.ObjectId
+  importedAt   DateTime?
+  lastError    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("VisvarupaPacks")
+}
+
+// A verse address of an imported pack and the entity it became: either an
+// existing Sanskrit Sahitya verse (method "sahitya", checked by text or
+// quote) or one built from the pack's own corpus (method "text").
+model VisvarupaLocus {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  // "mbh:5.186.11", or "up:katha.1#" for a container
+  locus    String @unique
+  corpus   String
+  pack     String
+  entityId String @db.ObjectId
+  // sahitya | text
+  method   String
+
+  @@index([pack])
+  @@index([entityId])
+  @@map("VisvarupaLoci")
 }
 
 // One run of the index builder over a scope. Progress is written here so any

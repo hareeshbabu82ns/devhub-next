@@ -11,6 +11,7 @@ const eslintConfig = [
       "node_modules/**/*",
       "coverage/**/*",
       "test-transliteration.js",
+      "data/**/*",
     ],
   },
   {
