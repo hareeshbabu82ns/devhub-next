@@ -25,10 +25,10 @@
   --cn-vermilion-soft: rgba(210, 100, 63, 0.13);
   --cn-slate: #7e8a92;
   --cn-vignette: radial-gradient(120% 80% at 50% -10%, rgba(201, 164, 92, 0.06), transparent 60%);
-  --cn-display: var(--canon-display), "Cormorant Garamond", Garamond, "Times New Roman", serif;
-  --cn-serif: var(--canon-serif), "Source Serif 4", Georgia, serif;
-  --cn-deva: var(--canon-deva), "Tiro Devanagari Sanskrit", "Shobhika", "Noto Serif Devanagari", serif;
-  --cn-mono: var(--canon-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --cn-display: var(--font-display), "Cormorant Garamond", Garamond, "Times New Roman", serif;
+  --cn-serif: var(--font-serif), "Source Serif 4", Georgia, serif;
+  --cn-deva: var(--font-deva), "Tiro Devanagari Sanskrit", "Shobhika", "Noto Serif Devanagari", serif;
+  --cn-mono: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
 
   background: var(--cn-vignette), var(--cn-bg);
   color: var(--cn-text);

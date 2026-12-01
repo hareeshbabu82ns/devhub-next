@@ -28,7 +28,7 @@ export default async function CanonReader({ params }: { params: Promise<{ pack: 
   return (
     <div>
       <header className="cn-stage relative overflow-hidden rounded-[2px]">
-        <CanonArt slot="frame" alt="" className="block aspect-[16/5] w-full object-cover opacity-80" />
+        <CanonArt eager slot="frame" alt="" className="block aspect-[16/5] w-full object-cover opacity-80" />
         <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
           <Link href={`/universe/canon/${pack}`} className="cn-eyebrow hover:underline">
             {r.pack.title} <span className="cn-deva normal-case tracking-normal">{r.pack.titleSa}</span>

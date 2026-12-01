@@ -18,7 +18,7 @@ export default async function CanonChainsPage({ params }: { params: Promise<{ pa
   return (
     <div>
       <header className="cn-stage relative overflow-hidden rounded-[2px]">
-        <CanonArt slot="banner" name="karma-chains" alt="A dharma wheel unspooling into threads of cause and effect" className="block aspect-[2/1] max-h-[360px] w-full object-cover" />
+        <CanonArt eager slot="banner" name="karma-chains" alt="A dharma wheel unspooling into threads of cause and effect" className="block aspect-[2/1] max-h-[360px] w-full object-cover" />
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0b0a08] to-transparent px-6 pb-6 pt-16">
           <Link href={`/universe/canon/${pack}`} className="cn-eyebrow hover:underline">
             {p.title}

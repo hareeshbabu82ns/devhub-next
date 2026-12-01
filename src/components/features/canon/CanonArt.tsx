@@ -46,6 +46,7 @@ export function CanonArt({
   style,
   fallback,
   monogram,
+  eager,
 }: {
   slot: ArtSlot;
   name?: string;
@@ -55,6 +56,8 @@ export function CanonArt({
   fallback?: ReactNode;
   /** letter(s) for a medallion fallback */
   monogram?: string;
+  /** above the fold: load at once instead of lazily */
+  eager?: boolean;
 }) {
   const src = artSrc(slot, name);
   // the src that failed to load; a new src gets a fresh try
@@ -75,7 +78,7 @@ export function CanonArt({
     );
   }
   // eslint-disable-next-line @next/next/no-img-element
-  return <img ref={probe} src={src} alt={alt} className={className} style={style} loading="lazy" decoding="async" onError={() => setFailedSrc(src)} />;
+  return <img ref={probe} src={src} alt={alt} className={className} style={style} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailedSrc(src)} />;
 }
 
 /* ------------------------------------------------------------------ */

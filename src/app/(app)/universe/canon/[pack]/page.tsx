@@ -20,7 +20,7 @@ export default async function CanonPackPage({ params }: { params: Promise<{ pack
     <div>
       <section className="grid items-end gap-8 lg:grid-cols-[1.1fr_1fr]">
         <div className="cn-plate">
-          <CanonArt slot="plate" name={pack} alt={`${p.title} bookplate`} className="cn-plate-art" />
+          <CanonArt eager slot="plate" name={pack} alt={`${p.title} bookplate`} className="cn-plate-art" />
         </div>
         <div className="cn-rise">
           <Eyebrow>{p.packId}</Eyebrow>

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "react-datepicker/dist/react-datepicker.css";
 import "./globals.css";
-import { fontDisplay, fontSans, fontSansTelugu } from "@/lib/fonts";
+import { fontVariables } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { siteConfig } from "@/config/site";
 import { ThemeProvider } from "@/components/utils/providers";
@@ -74,9 +74,7 @@ export default function RootLayout({
       </head>
       <body
         className={cn(
-          fontSans.variable,
-          fontSansTelugu.variable,
-          fontDisplay.variable,
+          fontVariables,
           "antialiased font-sans min-h-dvh bg-background text-foreground",
         )}
       >

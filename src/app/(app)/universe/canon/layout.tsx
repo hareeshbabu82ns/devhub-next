@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { canonFontVars } from "@/components/features/canon/canon-fonts";
 import { Attribution } from "@/components/features/canon/bits";
 import "@/components/features/canon/canon.css";
 
@@ -9,7 +8,7 @@ export const metadata = { title: "Canon · Universe" };
 /** The Canon: Viśvarūpa's packs, read from data/visvarupa, in the bookplate & celestial look. */
 export default function CanonLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={`canon ${canonFontVars} -m-4 min-h-[calc(100vh-4rem)] px-5 pb-10 pt-5 md:px-10`}>
+    <div className={`canon w-full min-w-0 flex-1 rounded-[2px] px-4 pb-10 pt-5 sm:px-6 lg:px-10`}>
       <nav className="mb-6 flex items-center gap-3 text-xs" style={{ color: "var(--cn-text-3)" }}>
         <Link href="/universe" className="hover:underline">
           Universe
@@ -24,7 +23,7 @@ export default function CanonLayout({ children }: { children: ReactNode }) {
           </Link>
         </span>
       </nav>
-      <div className="mx-auto max-w-[1320px]">
+      <div className="w-full">
         {children}
         <Attribution />
       </div>

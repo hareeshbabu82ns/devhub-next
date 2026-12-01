@@ -25,7 +25,7 @@ export default async function CanonHome() {
     <div>
       {/* hero */}
       <section className="cn-stage relative overflow-hidden rounded-[2px]">
-        <CanonArt slot="hero" alt="An armillary sphere of gilt rings with constellations on either side" className="block aspect-[21/9] w-full object-cover opacity-90" />
+        <CanonArt eager slot="hero" alt="An armillary sphere of gilt rings with constellations on either side" className="block aspect-[21/9] w-full object-cover opacity-90" />
         <div className="absolute inset-0 flex flex-col items-center justify-end bg-gradient-to-t from-[#0b0a08] via-[#0b0a08]/50 to-transparent px-6 pb-8 text-center">
           <Eyebrow>Viśvarūpa · विश्वरूप</Eyebrow>
           {o.epigraph ? (
@@ -67,7 +67,7 @@ export default async function CanonHome() {
       <section>
         <Eyebrow>The shelf</Eyebrow>
         <h2 className="cn-display mt-1 text-4xl">Each text, a bookplate</h2>
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {o.packs.map((p, i) => (
             <Link key={p.slug} href={`/universe/canon/${p.slug}`} className="cn-plate cn-rise block" style={{ animationDelay: `${i * 60}ms` }}>
               <CanonArt slot="plate" name={p.slug} alt={`${p.title} bookplate`} className="cn-plate-art" />

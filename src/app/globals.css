@@ -10,9 +10,12 @@
   --font-telugu: var(--font-telugu);
 
   --font-display: var(--font-display);
+  --font-serif: var(--font-serif);
+  --font-deva: var(--font-deva);
 
-  --radius: 0.75rem;
+  --radius: 0.375rem;
 
+  --color-vermilion: var(--vermilion);
   --color-saffron: var(--saffron);
   --color-kumkum: var(--kumkum);
   --color-gold: var(--gold);
@@ -66,6 +69,10 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
+  /* larger corners follow the theme too: near-square on the Canon surfaces, rounder on Chandan & Chalkboard */
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 4px);
+  --radius-3xl: calc(var(--radius) + 8px);
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
 
@@ -108,21 +115,82 @@ button {
  * --------------
  * Three independent choices, all applied as attributes on <html>:
  *   mode         .dark class (next-themes: light / dark / system)
- *   data-paper   light surface:  chandan (default) | talapatra
- *   data-board   dark surface:   chalkboard (default) | deepam
- *   data-accent  action colour:  saffron (default) | kumkum | lotus | turmeric | tulsi | peacock
+ *   data-paper   light surface:  parchment (default) | chandan | talapatra
+ *   data-board   dark surface:   obsidian (default) | chalkboard | deepam
+ *   data-accent  action colour:  gilt (default) | saffron | kumkum | lotus | turmeric | tulsi | peacock
  *
- * Contrast is deliberately moderate for long reading: body text sits around
- * 9-11:1 (never pure black on white or white on black), secondary text ~5:1.
- * Surfaces only set neutrals; hover/selected tints are mixed from the accent,
- * so every surface + accent combination stays in harmony.
+ * The defaults follow the Canon look (Viśvarūpa's design language): ink & parchment
+ * neutrals, one gilt accent, vermilion for warnings and cause-and-effect, hairline
+ * borders, near-square corners, no glows. Contrast stays moderate for long reading:
+ * body text around 9-13:1, secondary text ~5:1. Surfaces only set neutrals; hover and
+ * selected tints are mixed from the accent, so every surface + accent pair works.
  * Default backgrounds are mirrored in src/config/pwa.json (manifest, splash).
  */
 :root {
   color-scheme: light;
-  --radius: 0.75rem;
+  --radius: 0.375rem;
 
-  /* Chandan — sandalwood paper */
+  /* Parchment — the Canon's light page */
+  --background: #f1ebdf;
+  --foreground: #1c1813;
+  --card: #f8f4ec;
+  --muted: #e9e1d2;
+  --muted-foreground: #6b6150;
+  --border: #d9cfbd;
+  --input: #cec3af;
+  --sidebar: #ebe4d6;
+  --destructive: #ad4426;
+  --destructive-foreground: #f8f4ec;
+  --app-vignette: radial-gradient(120% 70% at 50% -10%, rgba(142, 106, 36, 0.08), transparent 60%);
+
+  /* Accent: gilt */
+  --brand: #8e6a24;
+  --brand-hover: #6f5016;
+  --primary-foreground: #f8f4ec;
+
+  /* Named devotional hues, for decoration and data colours */
+  --saffron: hsl(24 85% 46%);
+  --kumkum: hsl(350 62% 38%);
+  --gold: #8e6a24;
+  --lotus: hsl(336 52% 50%);
+  --peacock: hsl(187 58% 30%);
+  --tulsi: hsl(142 36% 33%);
+  --vermilion: #ad4426;
+
+  /* Derived — shared by every theme */
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent: color-mix(in srgb, var(--primary) 12%, var(--background));
+  --accent-foreground: var(--foreground);
+  --primary: var(--brand);
+  --primary-hover: var(--brand-hover);
+  --ring: var(--primary);
+
+  --chart-1: var(--gold);
+  --chart-2: var(--peacock);
+  --chart-3: var(--vermilion);
+  --chart-4: var(--saffron);
+  --chart-5: var(--tulsi);
+
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: color-mix(in srgb, var(--primary) 14%, var(--sidebar));
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
+
+  /* brand mark (logo tile, auth panel): obsidian with a gilt glow */
+  --mark-bg: radial-gradient(90% 90% at 50% 25%, rgba(227, 197, 132, 0.32), transparent 65%), #0b0a08;
+  --mark-fg: #e3c584;
+}
+
+/* Chandan — sandalwood paper */
+:root[data-paper="chandan"]:not(.dark) {
+  --radius: 0.75rem;
   --background: #f7f1e5;
   --foreground: hsl(22 30% 21%);
   --card: hsl(42 55% 96%);
@@ -133,49 +201,13 @@ button {
   --sidebar: hsl(40 42% 90%);
   --destructive: hsl(355 62% 44%);
   --destructive-foreground: hsl(42 80% 96%);
-
-  /* Accent: saffron */
-  --brand: hsl(20 80% 40%);
-  --brand-hover: hsl(20 82% 34%);
-  --primary-foreground: hsl(44 80% 95%);
-
-  /* Named devotional hues, for decoration and data colours */
-  --saffron: hsl(24 85% 46%);
-  --kumkum: hsl(350 62% 38%);
   --gold: hsl(40 80% 42%);
-  --lotus: hsl(336 52% 50%);
-  --peacock: hsl(187 58% 30%);
-  --tulsi: hsl(142 36% 33%);
-
-  /* Derived — shared by every theme */
-  --card-foreground: var(--foreground);
-  --popover: var(--card);
-  --popover-foreground: var(--foreground);
-  --secondary: var(--muted);
-  --secondary-foreground: var(--foreground);
-  --accent: color-mix(in srgb, var(--primary) 16%, var(--background));
-  --accent-foreground: var(--foreground);
-  --primary: var(--brand);
-  --primary-hover: var(--brand-hover);
-  --ring: var(--primary);
-
-  --chart-1: var(--saffron);
-  --chart-2: var(--peacock);
-  --chart-3: var(--kumkum);
-  --chart-4: var(--gold);
-  --chart-5: var(--tulsi);
-
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: color-mix(in srgb, var(--primary) 18%, var(--sidebar));
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--primary);
+  --app-vignette: none;
 }
 
 /* Talapatra — palm-leaf manuscript, dimmer and browner than Chandan */
 :root[data-paper="talapatra"]:not(.dark) {
+  --radius: 0.75rem;
   --background: hsl(39 36% 83%);
   --foreground: hsl(26 34% 19%);
   --card: hsl(40 40% 87%);
@@ -184,15 +216,45 @@ button {
   --border: hsl(36 26% 69%);
   --input: hsl(36 26% 64%);
   --sidebar: hsl(38 32% 79%);
+  --app-vignette: none;
   /* Darker paper needs deeper ink for the accent to stay readable */
   --primary: color-mix(in srgb, var(--brand) 80%, black);
   --primary-hover: color-mix(in srgb, var(--brand-hover) 80%, black);
 }
 
-/* Chalkboard — green slate with chalk-coloured text (default dark) */
+/* Obsidian — the Canon's night sky (default dark) */
 .dark {
   color-scheme: dark;
 
+  --background: #0b0a08;
+  --foreground: #ece4d1;
+  --card: #15130f;
+  --muted: #1c1914;
+  --muted-foreground: #9a917e;
+  --border: #2b2720;
+  --input: #3a3429;
+  --sidebar: #080706;
+  --destructive: #e07a55;
+  --destructive-foreground: #0b0a08;
+  --app-vignette: radial-gradient(120% 70% at 50% -10%, rgba(201, 164, 92, 0.07), transparent 60%);
+
+  /* Accent: gilt */
+  --brand: #c9a45c;
+  --brand-hover: #e3c584;
+  --primary-foreground: var(--background);
+
+  --saffron: hsl(28 86% 64%);
+  --kumkum: hsl(352 68% 72%);
+  --gold: #c9a45c;
+  --lotus: hsl(336 66% 76%);
+  --peacock: hsl(184 46% 62%);
+  --tulsi: hsl(135 36% 64%);
+  --vermilion: #d2643f;
+}
+
+/* Chalkboard — green slate with chalk-coloured text */
+.dark[data-board="chalkboard"] {
+  --radius: 0.75rem;
   --background: #222f2a;
   --foreground: hsl(48 24% 82%);
   --card: hsl(155 15% 19.5%);
@@ -203,22 +265,13 @@ button {
   --sidebar: hsl(155 17% 13.5%);
   --destructive: hsl(2 50% 47%);
   --destructive-foreground: hsl(48 40% 94%);
-
-  /* Accent: saffron chalk */
-  --brand: hsl(30 82% 67%);
-  --brand-hover: hsl(32 86% 74%);
-  --primary-foreground: var(--background);
-
-  --saffron: hsl(28 86% 64%);
-  --kumkum: hsl(352 68% 72%);
   --gold: hsl(44 78% 66%);
-  --lotus: hsl(336 66% 76%);
-  --peacock: hsl(184 46% 62%);
-  --tulsi: hsl(135 36% 64%);
+  --app-vignette: none;
 }
 
 /* Deepam — warm temple night lit by lamp light */
 .dark[data-board="deepam"] {
+  --radius: 0.75rem;
   --background: hsl(22 20% 11%);
   --foreground: hsl(38 30% 79%);
   --card: hsl(22 18% 14.5%);
@@ -227,48 +280,77 @@ button {
   --border: hsl(24 14% 24%);
   --input: hsl(24 14% 28%);
   --sidebar: hsl(22 22% 8.5%);
+  --app-vignette: none;
 }
 
 /* Accents — mix with any surface */
+[data-accent="saffron"] {
+  --brand: hsl(20 80% 40%);
+  --brand-hover: hsl(20 82% 34%);
+  --primary-foreground: hsl(44 80% 95%);
+}
 [data-accent="kumkum"] {
   --brand: hsl(350 62% 37%);
   --brand-hover: hsl(350 64% 31%);
+  --primary-foreground: hsl(44 80% 95%);
 }
 [data-accent="lotus"] {
   --brand: hsl(334 54% 42%);
   --brand-hover: hsl(334 56% 36%);
+  --primary-foreground: hsl(44 80% 95%);
 }
 [data-accent="turmeric"] {
   --brand: hsl(37 84% 31%);
   --brand-hover: hsl(37 86% 26%);
+  --primary-foreground: hsl(44 80% 95%);
 }
 [data-accent="tulsi"] {
   --brand: hsl(144 40% 29%);
   --brand-hover: hsl(144 42% 24%);
+  --primary-foreground: hsl(44 80% 95%);
 }
 [data-accent="peacock"] {
   --brand: hsl(188 64% 27%);
   --brand-hover: hsl(188 66% 22%);
+  --primary-foreground: hsl(44 80% 95%);
+}
+.dark[data-accent="saffron"] {
+  --brand: hsl(30 82% 67%);
+  --brand-hover: hsl(32 86% 74%);
+  --primary-foreground: var(--background);
 }
 .dark[data-accent="kumkum"] {
   --brand: hsl(352 68% 73%);
   --brand-hover: hsl(352 72% 79%);
+  --primary-foreground: var(--background);
 }
 .dark[data-accent="lotus"] {
   --brand: hsl(334 62% 76%);
   --brand-hover: hsl(334 66% 82%);
+  --primary-foreground: var(--background);
 }
 .dark[data-accent="turmeric"] {
   --brand: hsl(45 78% 66%);
   --brand-hover: hsl(45 82% 73%);
+  --primary-foreground: var(--background);
 }
 .dark[data-accent="tulsi"] {
   --brand: hsl(135 36% 65%);
   --brand-hover: hsl(135 40% 72%);
+  --primary-foreground: var(--background);
 }
 .dark[data-accent="peacock"] {
   --brand: hsl(184 46% 63%);
   --brand-hover: hsl(184 50% 70%);
+  --primary-foreground: var(--background);
+}
+/* the brand mark keeps its sunrise when a saffron-family theme is chosen */
+:root[data-paper="chandan"]:not(.dark),
+:root[data-paper="talapatra"]:not(.dark),
+.dark[data-board="chalkboard"],
+.dark[data-board="deepam"] {
+  --mark-bg: linear-gradient(160deg, hsl(36 96% 56%) 0%, hsl(22 92% 48%) 45%, hsl(350 70% 34%) 100%);
+  --mark-fg: #fff6e0;
 }
 
 html {
@@ -310,15 +392,26 @@ html {
 
   body {
     @apply bg-background text-foreground;
+    background-image: var(--app-vignette);
+    background-attachment: fixed;
   }
 
-  /* Page and section titles use the display serif; Indic scripts fall through to their own faces */
+  /* Page and section titles use the bookplate serif; Indic scripts fall through to their own faces */
   h1,
   h2,
   .font-display {
     font-family:
-      var(--font-display), var(--font-telugu), "Shobhika", Georgia, serif;
-    letter-spacing: -0.005em;
+      var(--font-display), var(--font-deva), var(--font-telugu), "Shobhika", Georgia, serif;
+    font-weight: 500;
+    letter-spacing: 0.005em;
+  }
+
+  .font-serif {
+    font-family: var(--font-serif), var(--font-deva), Georgia, serif;
+  }
+
+  .font-deva {
+    font-family: var(--font-deva), "Shobhika", serif;
   }
 }
 
@@ -561,13 +654,34 @@ html {
 /* Devotional decoration */
 @layer utilities {
   /* Sunrise fill for brand marks and hero panels */
+  /* Brand fill for logo tiles and the sign-in panel: gilt on obsidian by default, sunrise on the older themes */
   .bg-sunrise {
-    background-image: linear-gradient(
-      160deg,
-      hsl(36 96% 56%) 0%,
-      hsl(22 92% 48%) 45%,
-      hsl(350 70% 34%) 100%
-    );
+    background: var(--mark-bg);
+  }
+
+  .text-mark {
+    color: var(--mark-fg);
+  }
+
+  /* Canon pieces, usable on any page */
+  .text-eyebrow {
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--primary);
+  }
+
+  .rule-gilt {
+    height: 1px;
+    border: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 55%, transparent), transparent);
+  }
+
+  .plate-outline {
+    outline: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+    outline-offset: -5px;
   }
 
   /* Rangoli lattice, tinted with the theme gold. Put it on a positioned element. */

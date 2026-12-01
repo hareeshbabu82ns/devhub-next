@@ -28,6 +28,7 @@ export default async function CanonEntityPage({ params }: { params: Promise<{ pa
       <section className="grid items-center gap-8 md:grid-cols-[220px_1fr]">
         <div className="mx-auto w-[200px]">
           <CanonArt
+            eager
             slot={portrait ? "figure" : "icon"}
             name={portrait ? slug : n.kind}
             alt={n.label}
