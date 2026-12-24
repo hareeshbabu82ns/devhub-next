@@ -6,8 +6,21 @@ const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.NODE_ENV === "development",
 });
 
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // the microphone is for dictation
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), geolocation=(), microphone=(self)",
+  },
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
+  headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   // Dynamic fs paths (process.cwd()) make the tracer pull in the whole repo,
   // including the multi-GB data/ folder and .env. Keep them out of standalone.
   outputFileTracingExcludes: {

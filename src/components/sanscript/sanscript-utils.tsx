@@ -95,7 +95,7 @@ export default function SanscriptUtils() {
         )}
 
         <TabsContent value="playground">
-          <SanscriptPlayGraph />
+          <SanscriptPlayGraph persistKey="playground:canvas" />
         </TabsContent>
         <TabsContent value="splits">
           <SandhiSplitsTab />

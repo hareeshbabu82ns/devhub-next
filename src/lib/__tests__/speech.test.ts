@@ -9,6 +9,7 @@ import {
   resolveSpeechUrl,
   speechStatus,
   synthesizeLibrary,
+  streamLibrary,
   synthesizeSpeech,
   transcribe,
 } from "../ai/speech";
@@ -302,6 +303,46 @@ describe("synthesizeLibrary", () => {
   it("refuses empty text without calling the server", async () => {
     await expect(synthesizeLibrary("  ")).rejects.toThrow("Nothing to read");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("streamLibrary", () => {
+  beforeEach(() => {
+    process.env.TTS_UTILS_URL = "http://host:8000";
+  });
+
+  it("asks for a stream and passes it on", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2]), {
+        headers: { "Content-Type": "audio/wav" },
+      }),
+    );
+    const result = await streamLibrary("hello", { voice: "Kavya", speed: 1.1 });
+    expect(result.streamed).toBe(true);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      stream: true,
+      voice: "Kavya",
+      speed: 1.1,
+    });
+    const bytes = await new Response(result.body).arrayBuffer();
+    expect([...new Uint8Array(bytes)]).toEqual([1, 2]);
+  });
+
+  it("asks for the whole recording when the server cannot stream", async () => {
+    fetchMock.mockResolvedValueOnce(json({ detail: "no streaming" }, 422));
+    fetchMock.mockResolvedValueOnce(
+      json({ audio_base64: Buffer.from("abc").toString("base64") }),
+    );
+    const result = await streamLibrary("hello");
+    expect(result.streamed).toBe(false);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).stream).toBe(false);
+  });
+
+  it("reports the server's error", async () => {
+    fetchMock.mockImplementation(async () =>
+      json({ detail: "Unknown voice" }, 400),
+    );
+    await expect(streamLibrary("hello")).rejects.toThrow("Unknown voice");
   });
 });
 

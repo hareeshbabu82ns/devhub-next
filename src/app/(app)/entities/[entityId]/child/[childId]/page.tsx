@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { BookOpen } from "lucide-react";
 import AskAITrigger from "@/components/features/ai/AskAITrigger";
 import SlokamDetails from "@/components/blocks/SlokamDetails";
 import EntityAudioButton from "@/components/blocks/EntityAudioButton";
@@ -320,6 +322,17 @@ const Page = () => {
           scopeLabel="this verse"
         />
         <EntityAudioButton entityId={currentSlokamId} parentId={entityId} />
+        <Button
+          variant="outline"
+          size="icon"
+          title="Read on from here"
+          aria-label="Read on from here"
+          asChild
+        >
+          <Link href={`/entities/${entityId}/read?verse=${currentSlokamId}`}>
+            <BookOpen className="size-4" />
+          </Link>
+        </Button>
         <Button
           onClick={handleCopyText}
           type="button"

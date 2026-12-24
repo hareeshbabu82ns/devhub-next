@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useRef } from "react";
 import {
   Position,
   Handle,
@@ -6,7 +6,15 @@ import {
   type NodeProps,
   type Node,
 } from "@xyflow/react";
-import { TypeIcon } from "lucide-react";
+import { LanguagesIcon, TypeIcon } from "lucide-react";
+import SpeechFieldControls from "@/components/inputs/SpeechFieldControls";
+import useSansPlayStore from "@/components/sanscript/playground/sans-play-store";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  CONVERTER_SCHEMES,
+  convertTextSmart,
+  detectScheme,
+} from "@/lib/sanscript/transliteration";
 import { Textarea } from "@/components/ui/textarea";
 import { BaseNode } from "./BaseNode";
 import TextInputHandle from "./TextInputHandle";
@@ -16,6 +24,7 @@ import {
   NodeHeaderClearAction,
   NodeHeaderDeleteAction,
   NodeHeaderIcon,
+  NodeHeaderMenuAction,
   NodeHeaderTitle,
 } from "./NodeHeader";
 
@@ -33,12 +42,16 @@ function TextInputNode({
   selected,
 }: NodeProps<Node<{ text: string }>>) {
   const { updateNodeData } = useReactFlow();
+  const feedText = useSansPlayStore((state) => state.feedText);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const text = data.text ?? "";
+  const scheme = detectScheme(text);
 
   const onConnectedText = useCallback(
     (value: string) => {
-      if (value && value !== data.text) updateNodeData(id, { text: value });
+      if (value && value !== data.text) feedText(id, value);
     },
-    [id, updateNodeData, data.text],
+    [id, feedText, data.text],
   );
 
   return (
@@ -49,6 +62,27 @@ function TextInputNode({
         </NodeHeaderIcon>
         <NodeHeaderTitle>Text</NodeHeaderTitle>
         <NodeHeaderActions>
+          <SpeechFieldControls
+            fieldRef={fieldRef}
+            language={scheme}
+            className="nodrag"
+          />
+          <NodeHeaderMenuAction
+            label="Convert to another script"
+            trigger={<LanguagesIcon />}
+            disabled={!text.trim()}
+          >
+            {CONVERTER_SCHEMES.filter((s) => s.value !== scheme).map((s) => (
+              <DropdownMenuItem
+                key={s.value}
+                onSelect={() =>
+                  updateNodeData(id, { text: convertTextSmart(text, s.value) })
+                }
+              >
+                {s.label}
+              </DropdownMenuItem>
+            ))}
+          </NodeHeaderMenuAction>
           <NodeHeaderDeleteAction />
           <NodeHeaderClearAction
             onClick={() => updateNodeData(id, { text: "" })}
@@ -57,8 +91,9 @@ function TextInputNode({
       </NodeHeader>
       <div className="p-2">
         <Textarea
+          ref={fieldRef}
           onChange={(evt) => updateNodeData(id, { text: evt.target.value })}
-          value={data.text ?? ""}
+          value={text}
           placeholder="text..."
           aria-label="Text"
           rows={3}

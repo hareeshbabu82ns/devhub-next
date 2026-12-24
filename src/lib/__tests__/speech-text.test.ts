@@ -1,4 +1,9 @@
-import { speechLangFor, splitForSpeech, toSpeakable } from "../speech-text";
+import {
+  nextSpokenPart,
+  speechLangFor,
+  splitForSpeech,
+  toSpeakable,
+} from "../speech-text";
 
 describe("toSpeakable", () => {
   it("drops citations, links and formatting", () => {
@@ -38,5 +43,49 @@ describe("speechLangFor", () => {
     expect(speechLangFor("Who is Rama?")).toBe("en");
     expect(speechLangFor("रामो विग्रहवान् धर्मः")).toBe("hi-IN");
     expect(speechLangFor("శ్రీ రామ జయం")).toBe("te-IN");
+  });
+});
+
+describe("nextSpokenPart", () => {
+  it("waits for the end of a phrase", () => {
+    expect(nextSpokenPart("", "रामो राज", 0)).toEqual({ text: "", spoken: 0 });
+    expect(nextSpokenPart("", "रामो राजमणिः। सदा", 0)).toEqual({
+      text: "रामो राजमणिः।",
+      spoken: 13,
+    });
+  });
+
+  it("reads the rest once typing pauses", () => {
+    const text = "one. two";
+    expect(nextSpokenPart(text, text, 4, true)).toEqual({
+      text: "two",
+      spoken: 8,
+    });
+  });
+
+  it("reads nothing twice", () => {
+    expect(nextSpokenPart("one.", "one. two.", 4)).toEqual({
+      text: "two.",
+      spoken: 9,
+    });
+    expect(nextSpokenPart("one.", "one.", 4, true).text).toBe("");
+  });
+
+  it("carries on after a correction further up", () => {
+    expect(nextSpokenPart("one. two. thr", "ones. two. thr", 9)).toEqual({
+      text: "",
+      spoken: 10,
+    });
+  });
+
+  it("starts over when everything was replaced", () => {
+    expect(nextSpokenPart("one. two.", "new.", 9)).toEqual({
+      text: "new.",
+      spoken: 4,
+    });
+  });
+
+  it("does not read punctuation alone", () => {
+    expect(nextSpokenPart("one", "one ।।", 3, true).text).toBe("");
   });
 });

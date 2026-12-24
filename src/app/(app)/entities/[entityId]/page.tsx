@@ -6,7 +6,8 @@ import EntitySearchTiles from "../_components/EntitySearchTiles";
 import AskAITrigger from "@/components/features/ai/AskAITrigger";
 import RagIndexTrigger from "@/components/features/ai/RagIndexTrigger";
 import AiFillJobTrigger from "@/components/features/ai/AiFillJobTrigger";
-import { Orbit } from "lucide-react";
+import BatchAudioTrigger from "@/components/blocks/BatchAudioTrigger";
+import { BookOpen, Orbit } from "lucide-react";
 import EntityQuickAdd from "../_components/EntityQuickAdd";
 import EntityQuickEdit from "../_components/EntityQuickEdit";
 import {
@@ -18,6 +19,7 @@ import {
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Loader from "@/components/utils/loader";
+import SimpleAlert from "@/components/utils/SimpleAlert";
 import { ENTITY_TYPES_CHILDREN, QUERY_STALE_TIME_LONG } from "@/lib/constants";
 import type { ReadingRef } from "@/lib/db/entity-flow";
 import { entityChildTypes, entityTypeLabel } from "@/lib/entity-types";
@@ -66,7 +68,7 @@ const Page = () => {
   const [editTarget, setEditTarget] = useState<Entity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Entity | null>(null);
 
-  const { data: entity, isLoading } = useQuery({
+  const { data: entity, isLoading, error } = useQuery({
     queryKey: ["entity", entityId, language],
     queryFn: () => readEntity(entityId, language),
     enabled: !!entityId,
@@ -108,7 +110,15 @@ const Page = () => {
 
   if (isLoading)
     return <Loader className="min-h-[calc(100vh_-_theme(spacing.20))]" />;
-  if (!entity) return null;
+  if (error) return <SimpleAlert title={error.message} />;
+  if (!entity)
+    return (
+      <SimpleAlert title="This content no longer exists">
+        <Link href="/entities" className="underline underline-offset-4">
+          Go to all content
+        </Link>
+      </SimpleAlert>
+    );
 
   const tile: TileModel = mapEntityToTileModel(entity, language);
 
@@ -143,6 +153,18 @@ const Page = () => {
           <span className="hidden sm:inline">Add</span>
         </Button>
       )}
+      {canAddChildren && (
+        <Button
+          variant="outline"
+          title="Read from start to end on one page"
+          asChild
+        >
+          <Link href={`/entities/${entityId}/read`}>
+            <BookOpen className="size-4" />
+            <span className="hidden sm:inline">Read</span>
+          </Link>
+        </Button>
+      )}
       <AskAITrigger scopeId={entityId} scopeLabel={entity.text} />
       <Button
         size="icon"
@@ -157,7 +179,10 @@ const Page = () => {
       </Button>
       <RagIndexTrigger scopeId={entityId} scopeLabel={entity.text} />
       {canAddChildren && (
-        <AiFillJobTrigger scopeId={entityId} scopeLabel={entity.text} />
+        <>
+          <AiFillJobTrigger scopeId={entityId} scopeLabel={entity.text} />
+          <BatchAudioTrigger scopeId={entityId} scopeLabel={entity.text} />
+        </>
       )}
       <Button
         size="icon"
@@ -279,6 +304,8 @@ const Page = () => {
       />
       {canAddChildren && (
         <EntityQuickAdd
+          key={entity.id}
+          suggestedType={entity.lastChildType}
           parent={{ id: entity.id, type: entity.type, title: entity.text }}
           existingCount={entity.childrenCount}
           open={addOpen}

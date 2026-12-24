@@ -16,7 +16,7 @@ const SanscriptPage = () => {
   };
 
   return (
-    <main className="flex flex-1 flex-col gap-4 h-[calc(100vh-(--spacing(20)))]">
+    <main className="flex min-w-0 flex-1 flex-col gap-4 h-[calc(100vh-(--spacing(20)))]">
       <Tabs
         defaultValue={searchParams.get("tab") || "editor"}
         className="flex flex-col flex-1 space-y-6"

@@ -15,6 +15,7 @@ import { createStore, useStore } from "zustand";
 import { nanoid } from "nanoid/non-secure";
 import {
   LAYOUT,
+  boundsOf,
   findClearOffset,
   layoutAll,
   layoutResults,
@@ -23,6 +24,17 @@ import {
   type Point,
 } from "./layout";
 import type { GraphData, SansPlayData } from "./results";
+import {
+  cloneGraph,
+  isTool,
+  linksFromResults,
+  ownerOf,
+  relink,
+  runLevels,
+  subgraph,
+  textPatch,
+  type ResultLink,
+} from "./graph-tools";
 import { defaultSplitterNodeData } from "./sans-play-splitter-node";
 import { defaultParserNodeData } from "./sans-play-parser-node";
 import { defaultJoinerNodeData } from "./sans-play-joiner-node";
@@ -52,6 +64,7 @@ export type NodeType =
   | "dictionary"
   | "devhubDictionary"
   | "textInput"
+  | "note"
   | "sansPlay";
 
 interface NodeTypeConfig {
@@ -90,10 +103,29 @@ const nodeTypeConfigs: Record<string, NodeTypeConfig> = {
     defaultData: defaultDevhubDictionaryNodeData,
   },
   textInput: { type: "textInput", defaultData: { text: "" } },
+  note: { type: "note", defaultData: { text: "" } },
 };
 
-const ownerOf = (node: Node) =>
-  (node.data as Partial<SansPlayData>).ownerId as string | undefined;
+/** Kinds of nodes a canvas can hold, for checking an imported one */
+export const KNOWN_NODE_TYPES = [
+  "sansPlay",
+  ...Object.values(nodeTypeConfigs).map((config) => config.type),
+];
+
+const MAX_HISTORY = 100;
+/** Changes of the same thing within this time are undone together */
+const SAME_CHANGE_MS = 1000;
+/** A connected node passes its text on after this long (TextInputHandle) */
+const FEED_MS = 700;
+const MAX_RUN_MS = 2 * 60 * 1000;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** How a tool node on the canvas is started from outside of it */
+export type ToolRunner = { run: () => void; loading: boolean };
+
+const deselected = (nodes: Node[]) =>
+  nodes.map((node) => (node.selected ? { ...node, selected: false } : node));
 
 const moveTo = (nodes: Node[], positions: Map<string, Point>) =>
   nodes.map((node) =>
@@ -132,6 +164,32 @@ export type RFState = {
   edges: Edge[];
   /** Tools whose fresh results still wait to be measured and aligned */
   pendingLayout: string[];
+  /** Earlier states of the canvas, and undone ones */
+  past: GraphData[];
+  future: GraphData[];
+  undo: () => void;
+  redo: () => void;
+  /** Several tools are being run one after the other */
+  running: boolean;
+  /** Runs all tools that have a text, or the given ones, in order */
+  runAll: (ids?: string[]) => Promise<void>;
+  /** Makes a tool node known to `runAll`; returns how to take it back */
+  registerRunner: (id: string, runner: ToolRunner) => () => void;
+  /** Text arriving over a connection; not something to undo by itself */
+  feedText: (id: string, text: string) => void;
+  /** Copies of the given nodes with their results, ready to be pasted */
+  copy: (ids: string[]) => GraphData;
+  /** Adds a graph under new ids and selects it; returns the new ids */
+  paste: (
+    graph: GraphData,
+    at: { offset: XYPosition } | { center: XYPosition },
+  ) => string[];
+  /** Adds one text feeding several tools; returns the new ids */
+  addSetup: (
+    text: string,
+    tools: { key: string; data?: Record<string, unknown> }[],
+    center?: XYPosition,
+  ) => string[];
   onNodesChange: OnNodesChange;
   onEdgesChange: OnEdgesChange;
   onConnect: (connection: Connection) => void;
@@ -151,11 +209,13 @@ export type RFState = {
   /**
    * Adds a tool fed by the given node; returns the id of the new node.
    * `defaults` fill in what the source does not say (e.g. its script).
+   * It goes beside the source unless its left edge is given a place.
    */
   sendToTool: (
     sourceId: string,
     nodeTypeKey: string,
     defaults?: Record<string, unknown>,
+    at?: XYPosition,
   ) => string | undefined;
   /** The canvas as plain data, fit to be stored */
   snapshot: () => GraphData;
@@ -175,11 +235,183 @@ export const selectLayoutReady = (state: RFState) =>
   );
 
 export const createSansPlayStore = () =>
-  createStore<RFState>()((set, get) => ({
+  createStore<RFState>()((set, get) => {
+  /** The latest entry in `past`, to put changes that belong together there */
+  let latest: { tag: string; at: number } | null = null;
+  /** While set, everything is one change */
+  let batch: string | null = null;
+  const runners = new Map<string, ToolRunner>();
+  /** Connections of results that were removed, until the tool runs again */
+  const lostLinks = new Map<string, ResultLink[]>();
+
+  /** Call before a change: keeps the canvas as it is now for `undo` */
+  const record = (kind: string, within = SAME_CHANGE_MS) => {
+    const tag = batch ?? kind;
+    const now = Date.now();
+    const same =
+      latest?.tag === tag && (batch !== null || now - latest.at < within);
+    latest = { tag, at: now };
+    if (same) return;
+    const { nodes, edges, past } = get();
+    set({ past: [...past, { nodes, edges }].slice(-MAX_HISTORY), future: [] });
+  };
+
+  const restore = (graph: GraphData) => {
+    latest = null;
+    lostLinks.clear();
+    set({ ...graph, pendingLayout: [] });
+  };
+
+  /** Results that follow the input by themselves are not steps to undo */
+  const recordResults = (ownerId: string) => {
+    const owner = get().nodes.find((node) => node.id === ownerId);
+    if (owner && !owner.data.autoRun) record(`results:${ownerId}`, Infinity);
+  };
+
+  const makeNode = (
+    nodeTypeKey: string,
+    data?: Record<string, unknown>,
+  ): Node | undefined => {
+    const config = nodeTypeConfigs[nodeTypeKey];
+    if (!config) {
+      console.error(`Node type configuration not found for key: ${nodeTypeKey}`);
+      return undefined;
+    }
+    const merged = { ...config.defaultData, ...data };
+    return {
+      id: nanoid(),
+      type: config.type,
+      data:
+        isTool({ type: config.type } as Node) && typeof merged.text === "string"
+          ? { ...merged, ...textPatch(merged, merged.text) }
+          : merged,
+      position: { x: 0, y: 0 },
+    };
+  };
+
+  const feedEdge = (source: string, target: string): Edge => ({
+    id: nanoid(),
+    source,
+    target,
+    targetHandle: "text",
+    type: "sansPlayDeletable",
+  });
+
+  return {
   nodes: [],
   edges: [],
   pendingLayout: [],
+  past: [],
+  future: [],
+  running: false,
+  undo: () => {
+    const { past, future, nodes, edges } = get();
+    if (past.length === 0) return;
+    restore(past[past.length - 1]);
+    set({ past: past.slice(0, -1), future: [{ nodes, edges }, ...future] });
+  },
+  redo: () => {
+    const { past, future, nodes, edges } = get();
+    if (future.length === 0) return;
+    restore(future[0]);
+    set({ past: [...past, { nodes, edges }], future: future.slice(1) });
+  },
+  registerRunner: (id, runner) => {
+    runners.set(id, runner);
+    return () => {
+      if (runners.get(id) === runner) runners.delete(id);
+    };
+  },
+  runAll: async (ids) => {
+    if (get().running) return;
+    set({ running: true });
+    batch = `run-${nanoid()}`;
+    try {
+      const levels = runLevels(get())
+        .map((level) => (ids ? level.filter((id) => ids.includes(id)) : level))
+        .filter((level) => level.length > 0);
+      for (const [i, level] of levels.entries()) {
+        // what earlier tools produced has to arrive first
+        if (i > 0) await wait(FEED_MS);
+        const ready = level.filter((id) => {
+          const node = get().nodes.find((n) => n.id === id);
+          return typeof node?.data.text === "string" && !!node.data.text.trim();
+        });
+        ready.forEach((id) => runners.get(id)?.run());
+        const until = Date.now() + MAX_RUN_MS;
+        do {
+          await wait(100);
+        } while (
+          ready.some((id) => runners.get(id)?.loading) &&
+          Date.now() < until
+        );
+      }
+    } finally {
+      batch = null;
+      set({ running: false });
+    }
+  },
+  feedText: (id, text) => {
+    set({
+      nodes: get().nodes.map((node) =>
+        node.id === id && node.data.text !== text
+          ? { ...node, data: { ...node.data, ...textPatch(node.data, text) } }
+          : node,
+      ),
+    });
+  },
+  copy: (ids) => subgraph(new Set(ids), get()),
+  paste: (graph, at) => {
+    if (graph.nodes.length === 0) return [];
+    const bounds = boundsOf(graph.nodes.map(rectOf))!;
+    const offset =
+      "offset" in at
+        ? at.offset
+        : {
+            x: at.center.x - bounds.x - bounds.width / 2,
+            y: at.center.y - bounds.y - bounds.height / 2,
+          };
+    const added = cloneGraph(graph, offset);
+    record(`paste-${nanoid()}`);
+    set({
+      nodes: [...deselected(get().nodes), ...added.nodes],
+      edges: [...get().edges, ...added.edges],
+    });
+    return added.nodes.map((node) => node.id);
+  },
+  addSetup: (text, tools, center) => {
+    const source = makeNode("textInput", { text })!;
+    const targets = tools.flatMap(
+      ({ key, data }) => makeNode(key, { ...data, text }) ?? [],
+    );
+    const edges = targets.map((node) => feedEdge(source.id, node.id));
+    const placed = moveTo(
+      [source, ...targets],
+      layoutAll([source, ...targets], edges),
+    );
+    const bounds = boundsOf(placed.map(rectOf))!;
+    const x = (center?.x ?? 0) - bounds.x - bounds.width / 2;
+    let y = (center?.y ?? 0) - bounds.y - bounds.height / 2;
+    y += findClearOffset(
+      { ...bounds, x: bounds.x + x, y: bounds.y + y },
+      get().nodes.map(rectOf),
+      "down",
+    );
+    record(`setup-${nanoid()}`);
+    set({
+      nodes: [
+        ...deselected(get().nodes),
+        ...placed.map((node) => ({
+          ...node,
+          position: { x: node.position.x + x, y: node.position.y + y },
+        })),
+      ],
+      edges: [...get().edges, ...edges],
+    });
+    return placed.map((node) => node.id);
+  },
   onConnect: (connection) => {
+    record(`connect-${nanoid()}`);
     const newEdge: Edge = {
       id: nanoid(),
       ...connection,
@@ -188,6 +420,22 @@ export const createSansPlayStore = () =>
     set({ edges: [...get().edges, newEdge] });
   },
   onNodesChange: (changes: NodeChange[]) => {
+    const moves = changes.filter((c) => c.type === "position" && c.position);
+    if (changes.some((c) => c.type === "remove")) record("delete", 100);
+    if (moves.some((c) => c.type === "position" && c.dragging)) {
+      // one drag is one step, however long it takes
+      record("drag", Infinity);
+    } else if (moves.length > 0) {
+      if (latest?.tag === "drag") latest = null;
+      else record("nudge");
+    }
+    for (const change of changes) {
+      if (change.type !== "replace") continue;
+      const before = get().nodes.find((node) => node.id === change.id);
+      if (before && before.data !== change.item.data) {
+        record(`edit:${change.id}`);
+      }
+    }
     const nodes = applyNodeChanges(changes, get().nodes);
     const removed = new Set(
       changes.filter((c) => c.type === "remove").map((c) => c.id),
@@ -203,21 +451,14 @@ export const createSansPlayStore = () =>
     });
   },
   onEdgesChange: (changes: EdgeChange[]) => {
+    if (changes.some((change) => change.type === "remove")) {
+      record("delete", 100);
+    }
     set({ edges: applyEdgeChanges(changes, get().edges) });
   },
   addTypedNode: (nodeTypeKey, { center, data }) => {
-    const config = nodeTypeConfigs[nodeTypeKey];
-    if (!config) {
-      console.error(`Node type configuration not found for key: ${nodeTypeKey}`);
-      return undefined;
-    }
-
-    const newNode: Node = {
-      id: nanoid(),
-      type: config.type,
-      data: { ...config.defaultData, ...data },
-      position: { x: 0, y: 0 },
-    };
+    const newNode = makeNode(nodeTypeKey, data);
+    if (!newNode) return undefined;
     // centre it where asked, then slide down past anything already there
     const size = sizeOf(newNode);
     const position = {
@@ -231,17 +472,29 @@ export const createSansPlayStore = () =>
     );
     newNode.position = position;
 
+    record(`add-${newNode.id}`);
     set({ nodes: [...get().nodes, newNode] });
     return newNode.id;
   },
-  clearAll: () => set({ nodes: [], edges: [], pendingLayout: [] }),
+  clearAll: () => {
+    if (get().nodes.length === 0) return;
+    record(`clear-${nanoid()}`);
+    set({ nodes: [], edges: [], pendingLayout: [] });
+  },
   removeChildNodes: (ownerId) => {
+    if (!get().nodes.some((node) => ownerOf(node) === ownerId)) return;
+    recordResults(ownerId);
+    const links = linksFromResults(ownerId, get());
+    if (links.length > 0) lostLinks.set(ownerId, links);
     set({
       ...withoutResultsOf(new Set([ownerId]), get().nodes, get().edges),
       pendingLayout: get().pendingLayout.filter((id) => id !== ownerId),
     });
   },
   setResults: (ownerId, graph) => {
+    const direct = linksFromResults(ownerId, get());
+    const links = direct.length > 0 ? direct : (lostLinks.get(ownerId) ?? []);
+    recordResults(ownerId);
     const cleared = withoutResultsOf(
       new Set([ownerId]),
       get().nodes,
@@ -258,7 +511,17 @@ export const createSansPlayStore = () =>
 
     // Placed from estimated sizes now; `layoutPending` aligns them properly
     // once the browser has measured the new nodes.
-    const edges = [...cleared.edges, ...graph.edges];
+    lostLinks.delete(ownerId);
+    const edges = [
+      ...cleared.edges,
+      ...graph.edges,
+      // what the previous results were connected to stays connected
+      ...relink(
+        links,
+        graph.nodes,
+        new Set(cleared.nodes.map((node) => node.id)),
+      ),
+    ];
     set({
       nodes: placeResults(ownerId, [...cleared.nodes, ...graph.nodes], edges),
       edges,
@@ -282,31 +545,26 @@ export const createSansPlayStore = () =>
       .map((node) => node.id);
   },
   tidy: () => {
+    record(`tidy-${nanoid()}`);
     const { nodes, edges } = get();
     set({ nodes: moveTo(nodes, layoutAll(nodes, edges)), pendingLayout: [] });
   },
-  sendToTool: (sourceId, nodeTypeKey, defaults) => {
+  sendToTool: (sourceId, nodeTypeKey, defaults, at) => {
     const { nodes, edges } = get();
     const source = nodes.find((node) => node.id === sourceId);
-    const config = nodeTypeConfigs[nodeTypeKey];
-    if (!source || !config) return undefined;
+    if (!source) return undefined;
 
     const sourceData = source.data as Partial<SansPlayData>;
     const scheme = sourceData.scheme;
     const text = sourceData.text ?? sourceData.label ?? "";
-    const newNode: Node = {
-      id: nanoid(),
-      type: config.type,
-      data: {
-        ...config.defaultData,
-        ...defaults,
-        ...(scheme ? { schemeFrom: scheme } : {}),
-        // tools that keep the script of their input keep it here as well
-        ...(scheme && nodeTypeKey !== "transliterate" ? { schemeTo: scheme } : {}),
-        text,
-      },
-      position: { x: 0, y: 0 },
-    };
+    const newNode = makeNode(nodeTypeKey, {
+      ...defaults,
+      ...(scheme ? { schemeFrom: scheme } : {}),
+      // tools that keep the script of their input keep it here as well
+      ...(scheme && nodeTypeKey !== "transliterate" ? { schemeTo: scheme } : {}),
+      text,
+    });
+    if (!newNode) return undefined;
 
     // to the right of everything the source's tool produced, level with it
     const block = nodes.filter(
@@ -317,7 +575,9 @@ export const createSansPlayStore = () =>
     const right = Math.max(
       ...block.map((node) => node.position.x + sizeOf(node).width),
     );
-    const position = { x: right + LAYOUT.columnGap, y: source.position.y };
+    const position = at
+      ? { ...at }
+      : { x: right + LAYOUT.columnGap, y: source.position.y };
     position.y += findClearOffset(
       { ...position, ...sizeOf(newNode) },
       nodes.map(rectOf),
@@ -325,23 +585,10 @@ export const createSansPlayStore = () =>
     );
     newNode.position = position;
 
+    record(`add-${newNode.id}`);
     set({
-      nodes: [
-        ...nodes.map((node) =>
-          node.selected ? { ...node, selected: false } : node,
-        ),
-        newNode,
-      ],
-      edges: [
-        ...edges,
-        {
-          id: nanoid(),
-          source: sourceId,
-          target: newNode.id,
-          targetHandle: "text",
-          type: "sansPlayDeletable",
-        },
-      ],
+      nodes: [...deselected(nodes), newNode],
+      edges: [...edges, feedEdge(sourceId, newNode.id)],
     });
     return newNode.id;
   },
@@ -378,13 +625,15 @@ export const createSansPlayStore = () =>
   }),
   loadGraph: (graph) => {
     const ids = new Set(graph.nodes.map((node) => node.id));
-    set({
+    restore({
       nodes: graph.nodes,
       edges: graph.edges.filter((e) => ids.has(e.source) && ids.has(e.target)),
-      pendingLayout: [],
     });
+    // another canvas: there is nothing of this one to go back to
+    set({ past: [], future: [] });
   },
-}));
+  };
+});
 
 export type SansPlayStore = ReturnType<typeof createSansPlayStore>;
 

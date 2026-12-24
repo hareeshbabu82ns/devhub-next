@@ -1,10 +1,17 @@
 "use client";
 
-import React, { useCallback, type ReactNode } from "react";
-import { Handle, Position, useReactFlow } from "@xyflow/react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
+import { Handle, Position, useNodesData, useReactFlow } from "@xyflow/react";
+import { ZapIcon } from "lucide-react";
 import { BaseNode } from "@/components/graph/BaseNode";
 import {
   NodeHeader,
+  NodeHeaderAction,
   NodeHeaderActions,
   NodeHeaderClearAction,
   NodeHeaderDeleteAction,
@@ -31,7 +38,11 @@ import {
   TransliterationScheme,
 } from "@/types/sanscript";
 import useSansPlayStore from "./sans-play-store";
+import { textPatch } from "./graph-tools";
 import type { GraphData } from "./results";
+
+/** A tool that follows its input waits this long after the last change */
+const AUTO_RUN_MS = 800;
 
 /** Fields every tool node keeps in its data */
 export type SansPlayToolData = {
@@ -177,6 +188,49 @@ export function useToolNodeResults(id: string) {
   return { clearResults, showResults };
 }
 
+/**
+ * Lets the canvas run this tool ("Run all"), and runs it by itself when its
+ * input or options change while "Run on change" is on.
+ */
+function useToolRuns(
+  id: string,
+  text: string,
+  isLoading: boolean,
+  onRun: () => void,
+) {
+  const data = useNodesData(id)?.data ?? {};
+  const { autoRun: stored, ...input } = data;
+  const autoRun = !!stored;
+  const inputKey = JSON.stringify(input);
+  const runRef = useRef(onRun);
+  useEffect(() => {
+    runRef.current = onRun;
+  });
+  // what the results on the canvas belong to; a reopened canvas has them
+  const ranFor = useRef<string | null>(autoRun ? inputKey : null);
+  useEffect(() => {
+    if (!autoRun) {
+      ranFor.current = null;
+      return;
+    }
+    if (ranFor.current === inputKey || !text.trim()) return;
+    const timer = setTimeout(() => {
+      ranFor.current = inputKey;
+      runRef.current();
+    }, AUTO_RUN_MS);
+    return () => clearTimeout(timer);
+  }, [autoRun, inputKey, text]);
+
+  const run = () => {
+    // run by hand just now: no need to do it again by itself
+    if (autoRun) ranFor.current = inputKey;
+    onRun();
+  };
+  const registerRunner = useSansPlayStore((state) => state.registerRunner);
+  useEffect(() => registerRunner(id, { run, loading: isLoading }));
+  return { autoRun, run };
+}
+
 interface SansPlayToolNodeProps {
   id: string;
   title: string;
@@ -217,12 +271,14 @@ export function SansPlayToolNode({
   children,
 }: SansPlayToolNodeProps) {
   const { updateNodeData } = useReactFlow();
+  const feedText = useSansPlayStore((state) => state.feedText);
+  const { autoRun, run } = useToolRuns(id, text, isLoading, onRun);
 
   const onConnectedText = useCallback(
     (value: string) => {
-      if (value && value !== text) updateNodeData(id, { text: value });
+      if (value && value !== text) feedText(id, value);
     },
-    [id, updateNodeData, text],
+    [id, feedText, text],
   );
 
   return (
@@ -236,17 +292,29 @@ export function SansPlayToolNode({
           <NodeHeaderActions>
             <NodeHeaderDeleteAction />
             <NodeHeaderClearAction onClick={onClear} />
+            <NodeHeaderAction
+              label={autoRun ? "Stop running on change" : "Run on change"}
+              aria-pressed={autoRun}
+              className={cn(autoRun && "text-primary [&_svg]:fill-current")}
+              onClick={() => updateNodeData(id, { autoRun: !autoRun })}
+            >
+              <ZapIcon />
+            </NodeHeaderAction>
             <NodeHeaderExecuteAction
-              onClick={onRun}
+              onClick={run}
               className={cn(error && "text-red-500")}
             />
           </NodeHeaderActions>
         </NodeHeader>
         <div className="flex flex-col gap-2 px-2 py-3">
           <Input
-            onChange={(evt) => updateNodeData(id, { text: evt.target.value })}
+            onChange={(evt) =>
+              updateNodeData(id, (node) =>
+                textPatch(node.data, evt.target.value),
+              )
+            }
             onKeyDown={(evt) => {
-              if (evt.key === "Enter" && text.trim() && !isLoading) onRun();
+              if (evt.key === "Enter" && text.trim() && !isLoading) run();
             }}
             value={text}
             placeholder={placeholder}

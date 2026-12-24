@@ -24,7 +24,7 @@ const EntityBreadcrumbView = ({ entityId }: CompProps) => {
   const language = useLanguageAtomValue();
 
   const { data, error, isFetching, isLoading } = useQuery({
-    queryKey: ["entityHierarchy", entityId, "en"],
+    queryKey: ["entityHierarchy", entityId, language],
     queryFn: async () => {
       return entityHierarchy({ id: entityId, language });
     },
@@ -84,10 +84,9 @@ const EntityBreadcrumbView = ({ entityId }: CompProps) => {
         <React.Fragment>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbPage>
-              {data[data.length - 1].type === "SLOKAM"
-                ? data[data.length - 1]?.id
-                : data[data.length - 1]?.text}
+            {/* a verse has no title; its first words stand for it */}
+            <BreadcrumbPage className="max-w-48 truncate">
+              {data[data.length - 1]?.text}
             </BreadcrumbPage>
           </BreadcrumbItem>
         </React.Fragment>

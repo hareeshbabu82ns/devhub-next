@@ -1,14 +1,6 @@
 import { Control, FieldValues, useFormContext } from "react-hook-form";
 import { widenControl } from "@/components/inputs/widen-control";
 import { FormField } from "../ui/form";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { LANGUAGES_DDLB } from "@/lib/constants";
 import { useState } from "react";
 import { LanguageValueInput } from "@/lib/types";
 import {
@@ -18,9 +10,9 @@ import {
 } from "../ui/resizable";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { LANGUAGE_TO_TRANSLITERATION_DDLB } from "@/lib/constants";
-import { Textarea } from "../ui/textarea";
 import WebIMEIde from "@/app/(app)/sanscript/_components/WebIMEIde";
+import { getImeScheme } from "@/app/(app)/sanscript/_components/utils";
+import LanguageTabs from "./LanguageTabs";
 import { useLanguageAtomValue, useTextSizeAtomValue } from "@/hooks/use-config";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { Switch } from "../ui/switch";
@@ -101,28 +93,14 @@ const FormLanguageValueList = <T extends FieldValues>( {
 
         return (
           <div className="flex flex-col gap-4 flex-grow p-1">
-            <Select
-              defaultValue={language}
+            <LanguageTabs
+              label="Language"
               value={selectedLanguage}
-              onValueChange={setSelectedLanguage}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a Language" />
-              </SelectTrigger>
-              <SelectContent>
-                {LANGUAGES_DDLB.map( ( option ) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                    {field.value.some(
-                      ( v: LanguageValueInput ) =>
-                        v.language === option.value && v.value,
-                    )
-                      ? " •"
-                      : ""}
-                  </SelectItem>
-                ) )}
-              </SelectContent>
-            </Select>
+              onChange={setSelectedLanguage}
+              filled={field.value
+                .filter( ( v: LanguageValueInput ) => v.value )
+                .map( ( v: LanguageValueInput ) => v.language )}
+            />
             {canSync && (
               <div className="flex items-center gap-2">
                 <Switch
@@ -143,26 +121,16 @@ const FormLanguageValueList = <T extends FieldValues>( {
             >
               <ResizablePanel defaultSize={50} minSize={5}>
                 <div className="flex h-full overflow-y-auto">
-                  {Object.keys( LANGUAGE_TO_TRANSLITERATION_DDLB ).indexOf(
-                    selectedLanguage,
-                  ) < 0 ? (
-                    <Textarea
-                      key={`textarea-${name}-${selectedLanguage}`}
-                      {...field}
-                      placeholder={placeholder}
-                      value={selectedVal.value}
-                      onChange={onTextChange}
-                    />
-                  ) : (
-                    <WebIMEIde
-                      key={`web-ime-${name}-${selectedLanguage}`}
-                      {...field}
-                      language={selectedLanguage}
-                      value={selectedVal.value}
-                      onChange={onTextChange}
-                      showHelpIcon
-                    />
-                  )}
+                  <WebIMEIde
+                    key={`web-ime-${name}-${selectedLanguage}`}
+                    {...field}
+                    language={selectedLanguage}
+                    placeholder={placeholder}
+                    value={selectedVal.value}
+                    onChange={onTextChange}
+                    showHelpIcon={!!getImeScheme( selectedLanguage )}
+                    withSpeech
+                  />
                 </div>
               </ResizablePanel>
               <ResizableHandle withHandle />

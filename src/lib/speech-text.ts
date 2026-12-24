@@ -69,3 +69,57 @@ export const speechLangFor = (text: string, fallback = "en") => {
   if (devanagari > latin) return "hi-IN";
   return fallback;
 };
+
+/** Ends of a phrase worth speaking on its own while someone is typing. */
+const PHRASE_END = /[.!?।॥|,;:\n]/;
+
+/**
+ * What to speak of a text that is being typed: everything from `spoken`
+ * (how much was read before) up to the last finished phrase, or up to the
+ * last finished word when `idle` says the typing has paused. Editing what
+ * was already read moves on from the edit instead of reading it all again.
+ */
+export function nextSpokenPart(
+  previous: string,
+  current: string,
+  spoken: number,
+  idle = false,
+): { text: string; spoken: number } {
+  let from = Math.min(spoken, current.length);
+  if (!current.startsWith(previous.slice(0, spoken))) {
+    // something that was read already has been edited
+    const shared = Math.min(previous.length, current.length);
+    let head = 0;
+    while (head < shared && previous[head] === current[head]) head++;
+    let tail = 0;
+    while (
+      tail < shared - head &&
+      previous[previous.length - 1 - tail] === current[current.length - 1 - tail]
+    ) {
+      tail++;
+    }
+    const unread = previous.length - spoken;
+    // a correction further up: carry on where the reading was. The end was
+    // changed or everything was replaced: read from the change onwards.
+    // (Sharing only a full stop with the old text is no sign of a correction.)
+    const keptRead = current.slice(
+      current.length - tail,
+      Math.max(current.length - tail, current.length - unread),
+    );
+    from = /\p{L}/u.test(keptRead) ? current.length - unread : head;
+  }
+  const rest = current.slice(from);
+  let end = 0;
+  if (idle) end = rest.length;
+  else {
+    for (let i = rest.length - 1; i >= 0; i--) {
+      if (PHRASE_END.test(rest[i])) {
+        end = i + 1;
+        break;
+      }
+    }
+  }
+  const text = rest.slice(0, end).trim();
+  // punctuation alone is not worth a request
+  return { text: /[\p{L}\p{N}]/u.test(text) ? text : "", spoken: from + end };
+}

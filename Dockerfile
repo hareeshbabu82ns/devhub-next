@@ -72,5 +72,8 @@ COPY --link --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # (possibly mounted) data folder, then drops to the nextjs user via su-exec.
 EXPOSE 3000
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD curl -fsS "http://127.0.0.1:${PORT}/api/health" || exit 1
+
 ENTRYPOINT ["/sbin/tini", "--", "docker-entrypoint.sh"]
 CMD ["node", "server.js"]

@@ -33,10 +33,12 @@ export default function SignInPage() {
   const [emailToken, setEmailToken] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [needsTOTP, setNeedsTOTP] = useState(false);
+  const [method, setMethod] = useState("credentials");
 
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors },
   } = useForm<CredentialsFormValues>({
     resolver: zodResolver(credentialsSchema),
@@ -166,7 +168,7 @@ export default function SignInPage() {
 
   return (
     <AuthCard title="Sign In" description="Sign in to your account to continue">
-      <Tabs defaultValue="credentials" className="w-full">
+      <Tabs value={method} onValueChange={setMethod} className="w-full">
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="credentials">Password</TabsTrigger>
           <TabsTrigger value="magic-link">Magic Link</TabsTrigger>
@@ -192,12 +194,17 @@ export default function SignInPage() {
               <div className="grid gap-2">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="password">Password</Label>
-                  <Link
-                    href="/forgot-password"
+                  {/* a link by email signs in without the password */}
+                  <button
+                    type="button"
                     className="text-sm underline hover:text-primary"
+                    onClick={() => {
+                      setEmail(getValues("email") || email);
+                      setMethod("magic-link");
+                    }}
                   >
                     Forgot password?
-                  </Link>
+                  </button>
                 </div>
                 <Input
                   id="password"
@@ -287,7 +294,7 @@ export default function SignInPage() {
                   title="Login with Token"
                   href={
                     emailToken && email
-                      ? `/api/auth/callback/resend?callbackUrl=/dashboard&token=${emailToken}&email=${email}`
+                      ? `/api/auth/callback/resend?callbackUrl=/dashboard&token=${encodeURIComponent(emailToken)}&email=${encodeURIComponent(email)}`
                       : ""
                   }
                   className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"

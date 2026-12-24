@@ -744,6 +744,50 @@ model AiFillJob {
   @@map("AiFillJobs")
 }
 
+// "Generate audio" for a whole book or chapter: reads its verses aloud with
+// the speech server, one by one, and saves each recording on its verse.
+model AudioJob {
+  id         String  @id @default(auto()) @map("_id") @db.ObjectId
+  scopeId    String  @db.ObjectId
+  scopeTitle String  @default("")
+  userId     String  @db.ObjectId
+  // queued | running | done | failed | cancelled
+  status     String
+  // how it is read: see SpeechRequest
+  language   String
+  voice      String
+  model      String
+  style      String  @default("")
+  speed      Float   @default(1)
+  // record again what has a recording instead of filling only the gaps
+  overwrite  Boolean @default(false)
+  total      Int     @default(0)
+  done       Int     @default(0)
+  recorded   Int     @default(0)
+  skipped    Int     @default(0)
+  // verses without text in the language
+  missing    Int     @default(0)
+  failed     Int     @default(0)
+  problems   AudioJobProblem[]
+  message    String? @default("")
+  error      String?
+  cancel     Boolean @default(false)
+
+  startedAt   DateTime  @default(now())
+  heartbeatAt DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([scopeId, startedAt(sort: Desc)])
+  @@index([status, heartbeatAt])
+  @@map("AudioJobs")
+}
+
+type AudioJobProblem {
+  entityId  String @db.ObjectId
+  reference String
+  error     String
+}
+
 //********** AI Providers End **********//
 
 //********** Playlist Begin **********//

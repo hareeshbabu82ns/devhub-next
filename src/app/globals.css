@@ -415,6 +415,12 @@ html {
   }
 }
 
+/* The reader's focus mode: only the text, without the menus around it */
+html[data-reader-focus] .app-chrome,
+html[data-reader-focus] [data-variant="inset"][data-side] {
+  display: none;
+}
+
 /* Utilities */
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar {

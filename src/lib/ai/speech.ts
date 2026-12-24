@@ -234,6 +234,51 @@ export async function synthesizeLibrary(
   };
 }
 
+/**
+ * Same as `synthesizeLibrary`, but hands the audio on while the server is
+ * still speaking. Servers that cannot stream (they refuse the request, or
+ * answer with JSON) are asked again for the whole recording, so the caller
+ * gets audio either way.
+ */
+export async function streamLibrary(
+  text: string,
+  options: SpeechRequest = {},
+  signal?: AbortSignal,
+): Promise<{ body: BodyInit; contentType: string; streamed: boolean }> {
+  const baseUrl = ttsBaseUrl();
+  if (!baseUrl) throw new Error("No text-to-speech server is configured");
+  const input = text.trim();
+  if (!input) throw new Error("Nothing to read");
+  let response: Response;
+  try {
+    response = await fetch(resolveSpeechUrl(baseUrl, "/audio/speech"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: options.model || defaultSpeechModel(),
+        input,
+        voice: options.voice || defaultSpeechVoice(),
+        response_format: options.format ?? "wav",
+        speed: options.speed ?? 1,
+        ...(options.style ? { style: options.style } : {}),
+        stream: true,
+        save: false,
+      }),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error("Could not reach the text-to-speech server");
+  }
+  const type = response.headers.get("content-type") ?? "";
+  if (response.ok && response.body && type.startsWith("audio/")) {
+    return { body: response.body, contentType: type, streamed: true };
+  }
+  void response.body?.cancel().catch(() => {});
+  const { audio, contentType } = await synthesizeLibrary(text, options, signal);
+  return { body: new Uint8Array(audio), contentType, streamed: false };
+}
+
 /* ---------- what the speech server offers ---------- */
 
 const CATALOG_TIMEOUT_MS = 5000;
@@ -372,13 +417,13 @@ export async function loadTranscribeOptions(): Promise<TranscribeCatalog> {
  */
 export async function synthesizeSpeech(
   text: string,
-  /** Voice and model; unset uses the defaults. */
-  request: Pick<SpeechRequest, "voice" | "model"> = {},
+  /** Voice, model and delivery; unset uses the defaults. */
+  request: Omit<SpeechRequest, "format"> = {},
   signal?: AbortSignal,
 ): Promise<{ body: Uint8Array; contentType: string }> {
   const { audio, contentType } = await synthesizeLibrary(
     text.replace(/\s+/g, " "),
-    { voice: request.voice, model: request.model },
+    request,
     signal,
   );
   return { body: new Uint8Array(audio), contentType };

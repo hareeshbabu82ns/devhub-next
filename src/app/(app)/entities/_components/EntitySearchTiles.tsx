@@ -1,6 +1,6 @@
 "use client";
 
-import { Search as SearchIcon, RefreshCcw as RefreshIcon } from "lucide-react";
+import { RefreshCcw as RefreshIcon } from "lucide-react";
 import { Entity, EntityTypeEnum } from "@/lib/types";
 
 import { useDebounceCallback } from "usehooks-ts";
@@ -82,7 +82,6 @@ const EntitySearchTiles = ({
           <div className="flex flex-row gap-2">{actionPreButtons}</div>
         )}
         <div className="relative order-last basis-full sm:order-none sm:basis-0 sm:flex-1 min-w-0">
-          <SearchIcon className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
           <WebIMEIdeInput
             type="search"
             placeholder="Search Entities..."

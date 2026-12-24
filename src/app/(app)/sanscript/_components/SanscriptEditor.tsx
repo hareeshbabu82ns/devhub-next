@@ -149,6 +149,7 @@ const SanscriptEditor = () => {
           language={getImeScheme(appLanguage) ? appLanguage : "SAN"}
           languages={IME_LANGUAGES_ALL}
           withLanguageSelector
+          withSpeech
           showHelpIcon
           storageKey="webimeLanguage:sanscript"
           actions={actions}
