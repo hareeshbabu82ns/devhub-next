@@ -6,7 +6,10 @@ describe their compositions. Each prompt names the file the Canon pages read. Dr
 uses it in place of the drawn SVG engraving (`src/components/features/canon/CanonArt.tsx`).
 
 Machine-readable copy: [visvarupa-image-prompts.json](visvarupa-image-prompts.json), with `assets[]` holding
-`file`, `aspect`, `size`, `prompt` and `midjourney`, plus the shared `style` and `negative`.
+`file`, `aspect`, `size`, `prompt` and `midjourney`, plus the shared `style`, `negative` and `midjourney_no`.
+
+For 69 Hindu gods, and for a prompt that redraws a picture of your own in this style, see
+[Image prompts for the gods](visvarupa-god-image-prompts.md).
 
 ## The style
 
@@ -24,9 +27,17 @@ Machine-readable copy: [visvarupa-image-prompts.json](visvarupa-image-prompts.js
 
 > antique copperplate engraving and gold-leaf etching on a pure black background (#0b0a08); fine hairline hatching and cross-hatching; burnished gold linework from #c9a45c to #e3c584 with soft warm highlights and deep sepia shadows; an overlay of sacred geometry in thin gold hairlines (concentric circles, meridian arcs, radial rays, small four- and eight-point stars, dotted constellations joined by fine lines); symmetrical, centred, calm composition with generous black negative space and a soft vignette; museum bookplate / Folio Society frontispiece quality; reverent, scholarly, timeless
 
-**Negative prompt** (for tools that take one, or Midjourney `--no`):
+**Negative prompt** (for tools that take one, such as Flux or SDXL):
 
-> text, letters, words, numerals, script, calligraphy, watermark, signature, logo, frame border, UI, modern objects, neon, lens flare, heavy glow or bloom, plastic 3D render look, photographic realism, cartoon, anime, extra limbs, deformed hands, distorted faces, busy cluttered background, colours other than black, gold and the single named accent
+> text, letters, words, numerals, script, calligraphy, watermark, signature, logo, frame border, UI, modern objects, neon, lens flare, heavy glow or bloom, plastic 3D render look, photographic realism, cartoon, anime, malformed hands, fused fingers, distorted faces, nudity, gore, busy cluttered background, rainbow colours, full-colour painting
+
+**Midjourney `--no` list** (already in every `midjourney` line):
+
+> text, letters, watermark, signature, logo, frame, neon, photo, cartoon, anime, plastic, clutter
+
+The two differ because [Midjourney reads each word after `--no` separately](https://docs.midjourney.com/docs/no): excluding
+"colours other than gold" would also exclude gold. Neither list names black, gold or the accent, or says "extra limbs", which
+would work against gods with four or more arms.
 
 Icons swap the style for:
 
@@ -408,9 +419,9 @@ Rāma, a prince with a tall crown and a bow, gentle smile, lotus-petal eyes. Sty
 Sītā, a princess with a jewelled hair-ornament and downcast serene eyes, a lotus in hand. Style: a circular gold medallion like an ancient coin: a finely engraved relief portrait inside a beaded rim, sunburst ray engraving behind the head, burnished gold (#c9a45c to #e3c584) with sepia hatching, dignified and serene expression, classical Indian temple-sculpture proportions; outside the circle fully transparent (or pure black).
 ```
 
-### `/assets/canon/figures/hanuman.webp`
+### `/assets/canon/figures/hanumat.webp`
 
-1:1 · 1024x1024 · used by: entity pages of hanuman (any pack)
+1:1 · 1024x1024 · used by: entity pages of hanumat (any pack)
 
 ```text
 Hanumān, a monkey-faced hero with a mace on his shoulder, a crown, devoted expression. Style: a circular gold medallion like an ancient coin: a finely engraved relief portrait inside a beaded rim, sunburst ray engraving behind the head, burnished gold (#c9a45c to #e3c584) with sepia hatching, dignified and serene expression, classical Indian temple-sculpture proportions; outside the circle fully transparent (or pure black).

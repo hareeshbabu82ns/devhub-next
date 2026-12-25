@@ -160,7 +160,8 @@ docs/, specs/              guides and feature specs
 
 More guides: [Panchangam](docs/panchangam-architecture.md), [fonts](docs/indian-fonts-usage.md),
 [typing Indian scripts](docs/webime-customization.md), [tests](docs/testing-setup.md),
-[Canon images](docs/visvarupa-image-prompts.md).
+[Canon images](docs/visvarupa-image-prompts.md),
+[images of the gods](docs/visvarupa-god-image-prompts.md).
 
 ## Known gaps
 
