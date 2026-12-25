@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -100,7 +101,12 @@ const navItems = [
   // You can add more scraper types here in the future
 ];
 
+// Tools that fetch any page and write files; their actions check this as well
+const adminSections = ["generic", "generic-sample", "sthotranidhi"];
+
 export function ScraperLayout() {
+  const { data: session } = useSession();
+  const isAdmin = session?.user?.role === "ADMIN";
   const { searchParams, updateSearchParams } = useSearchParamsUpdater();
   const sectionParam = searchParams.get("section");
 
@@ -146,6 +152,18 @@ export function ScraperLayout() {
 
   // Render the active content based on the selected section
   const renderContent = () => {
+    if (adminSections.includes(activeSection) && !isAdmin) {
+      return (
+        <div className="p-6 text-center">
+          <div className="rounded-md border border-dashed p-8 mt-12">
+            <h3 className="text-xl font-medium mb-2">Administrators only</h3>
+            <p className="text-muted-foreground">
+              Ask an administrator to bring in texts with this tool.
+            </p>
+          </div>
+        </div>
+      );
+    }
     switch (activeSection) {
       case "sacred-texts":
         return <ScraperSacredTexts />;

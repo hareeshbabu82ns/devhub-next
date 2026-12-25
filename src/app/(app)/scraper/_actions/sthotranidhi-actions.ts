@@ -3,15 +3,12 @@
 import path from "path";
 import fs from "fs/promises";
 import * as cheerio from "cheerio";
-import { exec } from "child_process";
-import { promisify } from "util";
 import config from "@/config";
-import { fileExists, scrapeCustomUrl } from "./scraper-actions";
-import { getSafePathFromUrl } from "@/lib/utils";
+import { requireAdmin } from "@/lib/auth/require";
+import { loadScrapedPage, scrapedJsonFile } from "@/lib/scrape/scraped-page";
+import { scrapeCustomUrl } from "./scraper-actions";
 import { Prisma } from "@/app/generated/prisma";
 import { LanguageValueInput } from "@/lib/types";
-
-const execAsync = promisify(exec);
 
 const pageLanguages = [
   {
@@ -34,6 +31,7 @@ export async function scrapeSthotranidhi(
   refetch: boolean = false,
   linesToSkip: string[],
 ) {
+  await requireAdmin();
   try {
     const languagePageUrls = await fetchLanguagePageUrls(url, refetch);
     if (!languagePageUrls || languagePageUrls.length === 0) {
@@ -116,9 +114,13 @@ export async function convertSthotranidhiToEntityFormat(
   entityType: string,
   parentId?: string,
 ) {
+  await requireAdmin();
   try {
     // Read the JSON file
-    const jsonContent = await fs.readFile(jsonFilePath, "utf-8");
+    const jsonContent = await fs.readFile(
+      scrapedJsonFile(jsonFilePath),
+      "utf-8",
+    );
     const extractedData = JSON.parse(jsonContent);
 
     // Extract meaningful content from the results
@@ -195,7 +197,10 @@ export async function convertSthotranidhiToEntityFormat(
       ".json",
       "_entity_preview.json",
     );
-    await fs.writeFile(previewFilePath, JSON.stringify(mainEntity, null, 2));
+    await fs.writeFile(
+      scrapedJsonFile(previewFilePath),
+      JSON.stringify(mainEntity, null, 2),
+    );
 
     return {
       success: true,
@@ -213,6 +218,7 @@ export async function convertSthotranidhiToEntityFormat(
 }
 
 export async function createSthotranidhiEntities(parentId: string) {
+  await requireAdmin();
   try {
     // Get count of entities created (approximate)
     const structurePath = path.resolve(
@@ -237,38 +243,15 @@ export async function createSthotranidhiEntities(parentId: string) {
   }
 }
 
-export async function fetchLanguagePageUrls(
+async function fetchLanguagePageUrls(
   url: string,
   refetch: boolean = false,
 ) {
   try {
-    const {
-      folderPath: folderPathStr,
-      htmlFilePath,
-      jsonFilePath,
-    } = getSafePathFromUrl(url);
-    const folderPath = path.resolve(folderPathStr);
-    await fs.mkdir(folderPath, { recursive: true });
-
-    // Fetch and save HTML content
-    let htmlContent;
-
-    if (refetch || !(await fileExists(htmlFilePath))) {
-      // Use curl to fetch the webpage content
-      const { stdout } = await execAsync(`curl -s "${url}"`);
-      htmlContent = stdout;
-
-      // Save HTML content to file
-      await fs.writeFile(htmlFilePath, htmlContent);
-      console.log(`HTML content saved to ${htmlFilePath}`);
-    } else {
-      // Read from existing HTML file
-      htmlContent = await fs.readFile(htmlFilePath, "utf-8");
-      console.log(`Using existing HTML content from ${htmlFilePath}`);
-    }
+    const { html } = await loadScrapedPage(url, refetch);
 
     // Process HTML with cheerio
-    const $ = cheerio.load(htmlContent);
+    const $ = cheerio.load(html);
 
     // Extract content based on selectors
     if (!$(".sn_language_links a").length) {

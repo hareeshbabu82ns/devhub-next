@@ -60,7 +60,7 @@
     "mime": "^4.1.2",
     "nanoid": "^6.0.2",
     "next": "^16.4.6",
-    "next-auth": "5.0.0-beta.30",
+    "next-auth": "5.0.0-beta.32",
     "next-themes": "^0.4.6",
     "otpauth": "^9.6.0",
     "qrcode": "^1.5.4",
@@ -128,7 +128,10 @@
   },
   "pnpm": {
     "overrides": {
-      "magic-string": "^0.30.21"
+      "magic-string": "^0.30.21",
+      "@indic-transliteration/sanscript>toml": "^5.0.1",
+      "@prisma/config>deepmerge-ts": "^8.0.2",
+      "@prisma/config>effect": "^3.22.1"
     }
   }
 }
