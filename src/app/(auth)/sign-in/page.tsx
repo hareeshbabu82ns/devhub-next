@@ -12,7 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/use-toast";
+import { DEFAULT_LOGIN_REDIRECT } from "@/config/routes";
 import { signInEmail } from "@/lib/auth/actions";
+import { pathAfterSignIn } from "@/lib/auth/redirect";
 import { AuthCard } from "@/components/auth/auth-card";
 import { AuthDivider } from "@/components/auth/auth-divider";
 import { SocialSignIn } from "@/components/auth/social-sign-in";
@@ -25,6 +27,10 @@ const credentialsSchema = z.object({
 });
 
 type CredentialsFormValues = z.infer<typeof credentialsSchema>;
+
+// Reads the address when it is called, so only call it in the browser.
+const nextPath = () =>
+  pathAfterSignIn(window.location.href, DEFAULT_LOGIN_REDIRECT);
 
 export default function SignInPage() {
   const router = useRouter();
@@ -126,7 +132,7 @@ export default function SignInPage() {
           title: "Success!",
           description: "You've been signed in successfully",
         });
-        router.push("/dashboard");
+        router.push(nextPath());
         router.refresh();
       } else {
         // No error and not ok - unexpected state
@@ -294,7 +300,7 @@ export default function SignInPage() {
                   title="Login with Token"
                   href={
                     emailToken && email
-                      ? `/api/auth/callback/resend?callbackUrl=/dashboard&token=${encodeURIComponent(emailToken)}&email=${encodeURIComponent(email)}`
+                      ? `/api/auth/callback/resend?callbackUrl=${encodeURIComponent(nextPath())}&token=${encodeURIComponent(emailToken)}&email=${encodeURIComponent(email)}`
                       : ""
                   }
                   className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"

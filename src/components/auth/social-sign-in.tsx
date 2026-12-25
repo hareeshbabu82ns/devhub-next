@@ -3,12 +3,16 @@
 import { Button } from "@/components/ui/button";
 import { signIn } from "next-auth/react";
 import { Icons } from "@/components/utils/icons";
+import { DEFAULT_LOGIN_REDIRECT } from "@/config/routes";
+import { pathAfterSignIn } from "@/lib/auth/redirect";
 import { useState } from "react";
 
 interface SocialSignInProps {
   mode?: "signin" | "signup";
-  callbackUrl?: string;
 }
+
+const callbackUrl = () =>
+  pathAfterSignIn(window.location.href, DEFAULT_LOGIN_REDIRECT);
 
 // Google icon SVG
 const GoogleIcon = ({ className }: { className?: string }) => (
@@ -36,17 +40,14 @@ const GoogleIcon = ({ className }: { className?: string }) => (
   </svg>
 );
 
-export function SocialSignIn({
-  mode = "signin",
-  callbackUrl = "/dashboard",
-}: SocialSignInProps) {
+export function SocialSignIn({ mode = "signin" }: SocialSignInProps) {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isGitHubLoading, setIsGitHubLoading] = useState(false);
 
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
     try {
-      await signIn("google", { callbackUrl });
+      await signIn("google", { callbackUrl: callbackUrl() });
     } catch (error) {
       console.error("Google sign in error:", error);
     } finally {
@@ -57,7 +58,7 @@ export function SocialSignIn({
   const handleGitHubSignIn = async () => {
     setIsGitHubLoading(true);
     try {
-      await signIn("github", { callbackUrl });
+      await signIn("github", { callbackUrl: callbackUrl() });
     } catch (error) {
       console.error("GitHub sign in error:", error);
     } finally {
