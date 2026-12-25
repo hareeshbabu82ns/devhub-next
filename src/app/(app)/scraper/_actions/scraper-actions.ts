@@ -17,13 +17,14 @@ import {
 import path from "path";
 import fs from "fs/promises";
 import * as cheerio from "cheerio";
-import { exec } from "child_process";
-import { promisify } from "util";
 import { Prisma } from "@/app/generated/prisma";
 import config from "@/config";
-import { getSafePathFromUrl } from "@/lib/utils";
-
-const execAsync = promisify(exec);
+import { requireAdmin, requireUser } from "@/lib/auth/require";
+import {
+  fileExists,
+  loadScrapedPage,
+  scrapedJsonFile,
+} from "@/lib/scrape/scraped-page";
 
 // Ramayanam scraper actions
 export async function scrapeRamayanam(
@@ -31,6 +32,7 @@ export async function scrapeRamayanam(
   startKandam?: number,
   endKandam?: number,
 ) {
+  await requireUser();
   try {
     await scrapeRamayanamPages(startKandam, endKandam);
     // await scrapeRamayanamPages();
@@ -47,6 +49,7 @@ export async function scrapeRamayanam(
 }
 
 export async function processRamayanamToJSON() {
+  await requireUser();
   try {
     await scrapeRayayanamPagesJSON();
 
@@ -65,6 +68,7 @@ export async function processRamayanamToJSON() {
 }
 
 export async function createRamayanamEntities(parentId: string) {
+  await requireUser();
   try {
     await createRamayanaEntityDB(parentId);
 
@@ -97,6 +101,7 @@ export async function scrapeMahabharatamMeanings(
   startParva?: string,
   endParva?: string,
 ) {
+  await requireUser();
   try {
     // await scrapeMeaningPages(baseUrl, startParva, endParva);
     await scrapeMeaningPages();
@@ -114,6 +119,7 @@ export async function scrapeMahabharatamMeanings(
 }
 
 export async function processMahabharatamToJSON() {
+  await requireUser();
   try {
     await scrapeMeaningPagesJSON();
 
@@ -134,6 +140,7 @@ export async function processMahabharatamToJSON() {
 }
 
 export async function processMahabharatamSlokas() {
+  await requireUser();
   try {
     await processSlokas();
 
@@ -154,6 +161,7 @@ export async function processMahabharatamSlokas() {
 }
 
 export async function createMahabharatamEntities(parentId: string) {
+  await requireUser();
   try {
     await createMahabharathaEntityDB(parentId);
 
@@ -186,34 +194,13 @@ export async function scrapeCustomUrl(
   selectors: string[],
   refetch: boolean = false,
 ) {
+  await requireAdmin();
   try {
-    const {
-      folderPath: folderPathStr,
-      htmlFilePath,
-      jsonFilePath,
-    } = getSafePathFromUrl(url);
-    const folderPath = path.resolve(folderPathStr);
-    await fs.mkdir(folderPath, { recursive: true });
-
-    // Fetch and save HTML content
-    let htmlContent;
-
-    if (refetch || !(await fileExists(htmlFilePath))) {
-      // Use curl to fetch the webpage content
-      const { stdout } = await execAsync(`curl -s "${url}"`);
-      htmlContent = stdout;
-
-      // Save HTML content to file
-      await fs.writeFile(htmlFilePath, htmlContent);
-      console.log(`HTML content saved to ${htmlFilePath}`);
-    } else {
-      // Read from existing HTML file
-      htmlContent = await fs.readFile(htmlFilePath, "utf-8");
-      console.log(`Using existing HTML content from ${htmlFilePath}`);
-    }
+    const { html, folderPath, htmlFilePath, jsonFilePath } =
+      await loadScrapedPage(url, refetch);
 
     // Process HTML with cheerio
-    const $ = cheerio.load(htmlContent);
+    const $ = cheerio.load(html);
 
     // Extract content based on selectors
     const result: { selector: string; content: string[] }[] = [];
@@ -258,25 +245,19 @@ export async function scrapeCustomUrl(
   }
 }
 
-// Helper function to check if file exists
-export async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await fs.access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // Function to upload the extracted data to the entity database
 export async function uploadToEntityDatabase(
   jsonEntityPreviewFilePath: string,
   entityType: string,
   parentId?: string,
 ) {
+  await requireAdmin();
   try {
     // Read the JSON file
-    const jsonContent = await fs.readFile(jsonEntityPreviewFilePath, "utf-8");
+    const jsonContent = await fs.readFile(
+      scrapedJsonFile(jsonEntityPreviewFilePath),
+      "utf-8",
+    );
     const extractedData = JSON.parse(jsonContent);
 
     // Insert entities into the database
@@ -302,18 +283,21 @@ export async function saveEditedJsonContent(
   jsonFilePath: string,
   editedContent: any,
 ) {
+  await requireAdmin();
   try {
+    const file = scrapedJsonFile(jsonFilePath);
+
     // Create backup of original file
-    const backupPath = `${jsonFilePath}.backup`;
+    const backupPath = `${file}.backup`;
 
     // Check if file exists before backup
-    if (await fileExists(jsonFilePath)) {
-      const originalContent = await fs.readFile(jsonFilePath, "utf-8");
+    if (await fileExists(file)) {
+      const originalContent = await fs.readFile(file, "utf-8");
       await fs.writeFile(backupPath, originalContent);
     }
 
     // Write the edited content to the file
-    await fs.writeFile(jsonFilePath, JSON.stringify(editedContent, null, 2));
+    await fs.writeFile(file, JSON.stringify(editedContent, null, 2));
 
     return {
       success: true,
@@ -334,9 +318,13 @@ export async function convertToEntityFormat(
   entityType: string,
   parentId?: string,
 ) {
+  await requireAdmin();
   try {
     // Read the JSON file
-    const jsonContent = await fs.readFile(jsonFilePath, "utf-8");
+    const jsonContent = await fs.readFile(
+      scrapedJsonFile(jsonFilePath),
+      "utf-8",
+    );
     const extractedData = JSON.parse(jsonContent);
 
     // Extract meaningful content from the results
@@ -380,7 +368,10 @@ export async function convertToEntityFormat(
       ".json",
       "_entity_preview.json",
     );
-    await fs.writeFile(previewFilePath, JSON.stringify(entities, null, 2));
+    await fs.writeFile(
+      scrapedJsonFile(previewFilePath),
+      JSON.stringify(entities, null, 2),
+    );
 
     return {
       success: true,
