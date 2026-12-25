@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useAtom } from "jotai";
+import { atomWithStorage } from "jotai/utils";
 
 export type SpeechSettings = {
   /** auto: the speech server when there is one, else the browser */
@@ -24,6 +26,10 @@ export type SpeechSettings = {
   serverVoice: string;
   /** model on the speech server; "" uses the server's default */
   serverModel: string;
+  /** model for reading verses; "" reads them like everything else */
+  verseModel: string;
+  /** voice of `verseModel`; "" uses its default */
+  verseVoice: string;
   /** a browser voice; "" picks one per language */
   voiceURI: string;
   rate: number;
@@ -41,6 +47,8 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   outputEngine: "server",
   serverVoice: "",
   serverModel: "",
+  verseModel: "",
+  verseVoice: "",
   voiceURI: "",
   rate: 1,
   autoRead: false,
@@ -59,32 +67,23 @@ export const INPUT_LANGUAGES = [
 
 const KEY = "ask-ai:speech-settings";
 
-/** Voice preferences, kept in this browser only. */
+const settingsAtom = atomWithStorage<Partial<SpeechSettings>>(KEY, {});
+
+/**
+ * Voice preferences, kept in this browser only. Shared by Ask AI and every
+ * text field that can listen or speak, so a change applies everywhere.
+ */
 export function useSpeechSettings() {
-  const [settings, setSettings] = useState(DEFAULT_SPEECH_SETTINGS);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(KEY);
-      if (saved)
-        setSettings({ ...DEFAULT_SPEECH_SETTINGS, ...JSON.parse(saved) });
-    } catch {
-      // unreadable or blocked storage: keep the defaults
-    }
-  }, []);
-
-  const update = useCallback((patch: Partial<SpeechSettings>) => {
-    setSettings((current) => {
-      const next = { ...current, ...patch };
-      try {
-        localStorage.setItem(KEY, JSON.stringify(next));
-      } catch {
-        // not persisted; still applies for this visit
-      }
-      return next;
-    });
-  }, []);
-
+  const [saved, setSaved] = useAtom(settingsAtom);
+  const settings = useMemo<SpeechSettings>(
+    () => ({ ...DEFAULT_SPEECH_SETTINGS, ...saved }),
+    [saved],
+  );
+  const update = useCallback(
+    (patch: Partial<SpeechSettings>) =>
+      setSaved((current) => ({ ...current, ...patch })),
+    [setSaved],
+  );
   return [settings, update] as const;
 }
 

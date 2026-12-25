@@ -27,14 +27,10 @@ import {
   ENTITY_DEFAULT_IMAGE_THUMBNAIL,
   LANGUAGE_SELECT_DEFAULT,
 } from "@/lib/constants";
-import path from "path";
-import { resolveAssetPath } from "@/lib/assets/server";
-import { assetUrl } from "@/lib/assets/shared";
-import { mkdir, unlink, writeFile } from "fs/promises";
-import { loadSpeechOptions, synthesizeLibrary } from "@/lib/ai/speech";
+import { loadSpeechOptions } from "@/lib/ai/speech";
+import { recordVerse, removeGeneratedAudio } from "@/lib/audio/verse-audio";
 import {
   LanguageText,
-  SPEECH_SPEEDS,
   SpeechOptions,
   verseTextForSpeech,
 } from "@/lib/audio/speech-options";
@@ -191,8 +187,9 @@ export const entityHierarchy = async ({
     .map((p) => ({
       id: p.id,
       type: p.type as EntityTypeEnum,
-      text: (p.text.find((w: any) => w.language === language) || p.text[0])
-        .value,
+      text:
+        (p.text.find((w: any) => w.language === language) || p.text[0])
+          ?.value ?? "",
     }))
     .reverse();
 };
@@ -442,9 +439,20 @@ export const readEntity = async (
       },
     },
   });
-  return entity
-    ? { ...mapDbToEntity(entity, language, meaning), childIds: entity.children }
-    : entity;
+  if (!entity) return entity;
+  // what was added last is most likely added again
+  const lastChildId = entity.children.at(-1);
+  const lastChild = lastChildId
+    ? await db.entity.findUnique({
+        where: { id: lastChildId },
+        select: { type: true },
+      })
+    : null;
+  return {
+    ...mapDbToEntity(entity, language, meaning),
+    childIds: entity.children,
+    lastChildType: lastChild?.type,
+  };
 };
 
 export const getEntityByText = async (text: string, types: string[]) => {
@@ -810,17 +818,6 @@ export async function fetchEntitySiblings(entityId: string): Promise<{
   };
 }
 
-/** Where a verse's generated recording is kept. */
-const generatedAudioPath = (entityId: string) => `audios/${entityId}.wav`;
-
-const removeGeneratedAudio = async (entityId: string) => {
-  try {
-    await unlink(resolveAssetPath(generatedAudioPath(entityId)));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-};
-
 export type VerseAudioResponse<T> =
   | { status: "success"; data: T }
   | { status: "error"; error: string };
@@ -882,41 +879,8 @@ export async function generateAudioForEntity(
     });
     if (!entity) return audioError(new Error("Verse not found"));
 
-    const text = (
-      request.text ?? verseTextForSpeech(entity.text, "te")
-    ).trim();
-    if (!text) return audioError(new Error("There is no text to read"));
-    if (text.length > 5000) {
-      return audioError(new Error("The text is too long to read in one go"));
-    }
-    const speed =
-      request.speed !== undefined && Number.isFinite(request.speed)
-        ? Math.min(
-            Math.max(request.speed, SPEECH_SPEEDS[0]),
-            SPEECH_SPEEDS[SPEECH_SPEEDS.length - 1],
-          )
-        : undefined;
-
-    const { audio } = await synthesizeLibrary(text, {
-      model: request.model?.trim() || undefined,
-      voice: request.voice?.trim() || undefined,
-      style: request.style?.trim() || undefined,
-      speed,
-      format: "wav",
-    });
-
-    // only now that the new audio exists: a failed synthesis keeps the old one
-    await removeGeneratedAudio(entity.id);
-    const assetPath = generatedAudioPath(entity.id);
-    const filePath = resolveAssetPath(assetPath);
-    await mkdir(path.dirname(filePath), { recursive: true });
-    await writeFile(filePath, audio);
-
-    const audioUrl = assetUrl(assetPath);
-    await db.entity.update({
-      where: { id: entity.id },
-      data: { audio: audioUrl },
-    });
+    const text = request.text ?? verseTextForSpeech(entity.text, "te");
+    const audioUrl = await recordVerse(entity.id, text, request);
     return { status: "success", data: { audio: audioUrl } };
   } catch (error) {
     console.error(`Audio generation failed for entity ${entityId}:`, error);

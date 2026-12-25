@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import WebIMEIde from "@/app/(app)/sanscript/_components/WebIMEIde";
+import { detectBrahmicScheme } from "@/lib/sanscript/transliteration";
 import {
   Select,
   SelectContent,
@@ -50,6 +52,8 @@ interface EntityQuickAddProps {
   parent: { id: string; type: string; title?: string };
   /** Number of children the parent already has; used to number the preview. */
   existingCount?: number;
+  /** Type to start with, when the parent can hold it */
+  suggestedType?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -61,6 +65,7 @@ interface EntityQuickAddProps {
 export default function EntityQuickAdd({
   parent,
   existingCount = 0,
+  suggestedType,
   open,
   onOpenChange,
 }: EntityQuickAddProps) {
@@ -69,7 +74,9 @@ export default function EntityQuickAdd({
   const invalidateEntities = useInvalidateEntities();
 
   const childTypes = entityChildTypes(parent.type);
-  const [type, setType] = useState<string>(childTypes[0] ?? "");
+  const [type, setType] = useState<string>(
+    childTypes.find((t) => t === suggestedType) ?? childTypes[0] ?? "",
+  );
   const [language, setLanguage] = useState(displayLanguage);
   const [raw, setRaw] = useState("");
   // Containers (chapters, stotrams under a deity) are usually pasted as a
@@ -190,17 +197,32 @@ export default function EntityQuickAdd({
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="quick-add-text">Text</Label>
-                <Textarea
+                <WebIMEIde
                   id="quick-add-text"
                   autoFocus
-                  className="min-h-56 font-mono"
+                  className="min-h-64"
+                  language={language}
+                  enablePersistence={false}
+                  withSpeech
+                  // the language follows the script of the text instead
+                  offerPasteConversion={false}
                   placeholder={
                     isLeafType
                       ? "Paste all the verses here…"
                       : "One title per line…"
                   }
                   value={raw}
-                  onChange={(e) => setRaw(e.target.value)}
+                  onValueChange={(value) => {
+                    setRaw(value);
+                    const script = detectBrahmicScheme(value);
+                    if (
+                      script &&
+                      script !== language &&
+                      LANGUAGES_DDLB.some((l) => l.value === script)
+                    ) {
+                      setLanguage(script);
+                    }
+                  }}
                 />
               </div>
 

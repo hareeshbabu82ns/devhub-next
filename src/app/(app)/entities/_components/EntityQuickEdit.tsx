@@ -15,21 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import Loader from "@/components/utils/loader";
 import SimpleAlert from "@/components/utils/SimpleAlert";
 import WebIMEIde from "@/app/(app)/sanscript/_components/WebIMEIde";
-import {
-  LANGUAGE_TO_TRANSLITERATION_DDLB,
-  LANGUAGES_DDLB,
-} from "@/lib/constants";
+import LanguageTabs from "@/components/inputs/LanguageTabs";
 import { entityTypeLabel } from "@/lib/entity-types";
 import { isSyncScriptLanguage } from "@/lib/entity-text";
 import { EntityWithRelations, LanguageValueInput } from "@/lib/types";
@@ -101,33 +90,8 @@ const initialLanguage = (
 ) =>
   valueFor(data, preferred) || !data?.length ? preferred : data[0].language;
 
-function LanguageSelect({
-  value,
-  onChange,
-  data,
-  label,
-}: {
-  value: string;
-  onChange: (language: string) => void;
-  data?: LanguageValueInput[];
-  label: string;
-}) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-40" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {LANGUAGES_DDLB.map((l) => (
-          <SelectItem key={l.value} value={l.value}>
-            {l.label}
-            {valueFor(data, l.value) ? " •" : ""}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
+const filledLanguages = (data?: LanguageValueInput[]) =>
+  (data ?? []).filter((t) => t.value).map((t) => t.language);
 
 function QuickEditForm({
   entity,
@@ -201,8 +165,6 @@ function QuickEditForm({
     onError: () => toast.error("Could not save"),
   });
 
-  const usesIme = textLanguage in LANGUAGE_TO_TRANSLITERATION_DDLB;
-
   return (
     <div
       className="flex flex-col gap-4"
@@ -216,34 +178,26 @@ function QuickEditForm({
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor="quick-edit-text">Text</Label>
-          <LanguageSelect
+          <LanguageTabs
             label="Text language"
             value={textLanguage}
-            data={entity.textData}
+            filled={filledLanguages(entity.textData)}
             onChange={(l) => {
               setTextLanguage(l);
               setText(valueFor(entity.textData, l));
             }}
           />
         </div>
-        {usesIme ? (
-          <WebIMEIde
-            key={`quick-edit-ime-${textLanguage}`}
-            id="quick-edit-text"
-            className="min-h-40"
-            language={textLanguage}
-            enablePersistence={false}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        ) : (
-          <Textarea
-            id="quick-edit-text"
-            className="min-h-40"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        )}
+        <WebIMEIde
+          key={`quick-edit-ime-${textLanguage}`}
+          id="quick-edit-text"
+          className="min-h-48"
+          language={textLanguage}
+          enablePersistence={false}
+          withSpeech
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
         {isSyncScriptLanguage(textLanguage) && (
           <div className="flex items-center gap-2">
             <Switch
@@ -270,19 +224,23 @@ function QuickEditForm({
               setMeaning(value);
             }}
           />
-          <LanguageSelect
+          <LanguageTabs
             label="Meaning language"
             value={meaningLanguage}
-            data={entity.meaningData}
+            filled={filledLanguages(entity.meaningData)}
             onChange={(l) => {
               setMeaningLanguage(l);
               setMeaning(valueFor(entity.meaningData, l));
             }}
           />
         </div>
-        <Textarea
+        <WebIMEIde
+          key={`quick-edit-meaning-${meaningLanguage}`}
           id="quick-edit-meaning"
-          className="min-h-28"
+          className="min-h-40"
+          language={meaningLanguage}
+          enablePersistence={false}
+          withSpeech
           value={meaning}
           onChange={(e) => setMeaning(e.target.value)}
         />

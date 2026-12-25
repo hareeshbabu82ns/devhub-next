@@ -18,6 +18,7 @@ import {
   ttsModels,
   withAliasEntries,
 } from "@/lib/audio/speech-options";
+import { dropUnspokenParts } from "@/lib/speech-text";
 
 /**
  * The speech server: text to speech (verse audio, reading answers aloud) and
@@ -172,7 +173,7 @@ const errorDetail = async (response: Response) => {
 
 /**
  * Speaks text with the speech server (`POST /v1/audio/speech`).
- * The text is sent as given. The server answers with the audio itself or
+ * The text is sent as given, less verse numbers standing alone. The server answers with the audio itself or
  * with JSON carrying it in base64; both are accepted.
  */
 export async function synthesizeLibrary(
@@ -182,7 +183,7 @@ export async function synthesizeLibrary(
 ): Promise<{ audio: Buffer; contentType: string }> {
   const baseUrl = ttsBaseUrl();
   if (!baseUrl) throw new Error("No text-to-speech server is configured");
-  const input = text.trim();
+  const input = dropUnspokenParts(text.trim());
   if (!input) throw new Error("Nothing to read");
   const format = options.format ?? "wav";
   let response: Response;
@@ -232,6 +233,51 @@ export async function synthesizeLibrary(
     audio,
     contentType: type.startsWith("audio/") ? type : AUDIO_TYPES[format],
   };
+}
+
+/**
+ * Same as `synthesizeLibrary`, but hands the audio on while the server is
+ * still speaking. Servers that cannot stream (they refuse the request, or
+ * answer with JSON) are asked again for the whole recording, so the caller
+ * gets audio either way.
+ */
+export async function streamLibrary(
+  text: string,
+  options: SpeechRequest = {},
+  signal?: AbortSignal,
+): Promise<{ body: BodyInit; contentType: string; streamed: boolean }> {
+  const baseUrl = ttsBaseUrl();
+  if (!baseUrl) throw new Error("No text-to-speech server is configured");
+  const input = dropUnspokenParts(text.trim());
+  if (!input) throw new Error("Nothing to read");
+  let response: Response;
+  try {
+    response = await fetch(resolveSpeechUrl(baseUrl, "/audio/speech"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: options.model || defaultSpeechModel(),
+        input,
+        voice: options.voice || defaultSpeechVoice(),
+        response_format: options.format ?? "wav",
+        speed: options.speed ?? 1,
+        ...(options.style ? { style: options.style } : {}),
+        stream: true,
+        save: false,
+      }),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error("Could not reach the text-to-speech server");
+  }
+  const type = response.headers.get("content-type") ?? "";
+  if (response.ok && response.body && type.startsWith("audio/")) {
+    return { body: response.body, contentType: type, streamed: true };
+  }
+  void response.body?.cancel().catch(() => {});
+  const { audio, contentType } = await synthesizeLibrary(text, options, signal);
+  return { body: new Uint8Array(audio), contentType, streamed: false };
 }
 
 /* ---------- what the speech server offers ---------- */
@@ -307,6 +353,7 @@ export async function loadSpeechOptions(): Promise<SpeechOptions> {
     defaultModel: modelList.some((m) => m.id === preferred)
       ? preferred
       : modelList[0].id,
+    readingModel: defaultSpeechModel(),
     voices: voiceCatalog?.voices ?? [],
     byModel: withAliasEntries(voiceCatalog?.byModel ?? {}, modelList),
     aliases:
@@ -372,13 +419,13 @@ export async function loadTranscribeOptions(): Promise<TranscribeCatalog> {
  */
 export async function synthesizeSpeech(
   text: string,
-  /** Voice and model; unset uses the defaults. */
-  request: Pick<SpeechRequest, "voice" | "model"> = {},
+  /** Voice, model and delivery; unset uses the defaults. */
+  request: Omit<SpeechRequest, "format"> = {},
   signal?: AbortSignal,
 ): Promise<{ body: Uint8Array; contentType: string }> {
   const { audio, contentType } = await synthesizeLibrary(
     text.replace(/\s+/g, " "),
-    { voice: request.voice, model: request.model },
+    request,
     signal,
   );
   return { body: new Uint8Array(audio), contentType };

@@ -2,12 +2,14 @@
 
 import type { Edge } from "@xyflow/react";
 import Markdown from "react-markdown";
-import { CheckIcon, CopyIcon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, SquareIcon, Volume2Icon, XIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useSpeakText } from "@/components/inputs/SpeechFieldControls";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { TRANSLITERATION_SCHEME_LABELS } from "@/types/sanscript";
+import { APP_LANGUAGE_OF_SCHEME } from "./graph-tools";
 import type { SansPlayData } from "./results";
 import useSansPlayStore, { type RFState } from "./sans-play-store";
 import { TOOLS } from "./sans-play-tools";
@@ -57,6 +59,7 @@ export default function SansPlayDetails({
   const edges = useSansPlayStore((state) => state.edges);
   const selectNode = useSansPlayStore((state) => state.selectNode);
   const { isCopied, copyToClipboard } = useCopyToClipboard();
+  const voice = useSpeakText();
 
   if (!id || !node) return null;
   const data = node.data as SansPlayData;
@@ -108,6 +111,26 @@ export default function SansPlayDetails({
             <p className="text-sm text-muted-foreground">{data.subTitle}</p>
           )}
         </div>
+        {voice.supported && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 shrink-0"
+            onClick={() =>
+              voice.speakingKey === id
+                ? voice.stop()
+                : void voice.say(
+                    id,
+                    text,
+                    data.scheme && APP_LANGUAGE_OF_SCHEME[data.scheme],
+                  )
+            }
+            title={voice.speakingKey === id ? "Stop" : "Read aloud"}
+            aria-label={voice.speakingKey === id ? "Stop" : "Read aloud"}
+          >
+            {voice.speakingKey === id ? <SquareIcon /> : <Volume2Icon />}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -214,12 +237,13 @@ export default function SansPlayDetails({
             <Button
               key={tool.key}
               variant="outline"
-              size="icon"
+              size="sm"
+              className="h-8 px-2 text-xs"
               onClick={() => onSendTo(id, tool.key)}
-              title={`Send to a new ${tool.title}`}
-              aria-label={`Send to a new ${tool.title}`}
+              title={tool.description}
             >
               <tool.icon />
+              {tool.title}
             </Button>
           ))}
         </div>

@@ -90,7 +90,7 @@ export default function AskAIVoiceSettings({
   });
   // voices differ between models
   const libraryCatalog = library
-    ? voiceCatalogFor(library, settings.serverModel || library.defaultModel)
+    ? voiceCatalogFor(library, settings.serverModel || library.readingModel)
     : undefined;
   const libraryVoices = sortVoicesForLanguage(
     libraryCatalog?.voices ?? [],
@@ -412,8 +412,8 @@ export default function AskAIVoiceSettings({
                   </SelectTrigger>
                   <SelectContent className="max-h-72 max-w-[calc(100vw-2rem)]">
                     <SelectItem value={AUTO}>
-                      Server default
-                      {library ? ` (${library.defaultModel})` : ""}
+                      Default
+                      {library ? ` (${library.readingModel})` : ""}
                     </SelectItem>
                     {library?.models.map((m) => (
                       <SelectItem key={m.id} value={m.id} title={m.description}>

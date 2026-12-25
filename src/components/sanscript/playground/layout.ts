@@ -34,8 +34,12 @@ export const RESULT_WIDTH = {
 export type ResultKind = keyof typeof RESULT_WIDTH;
 
 const TOOL_SIZE: Size = { width: 300, height: 240 };
+/** Has more options than the other tools */
+const PARSER_SIZE: Size = { width: 300, height: 350 };
 /** Header, three lines of text and padding; it grows with its content */
 const TEXT_INPUT_SIZE: Size = { width: 260, height: 136 };
+
+const NOTE_SIZE: Size = { width: 220, height: 110 };
 
 const lines = (text: string | undefined, perLine: number) =>
   Math.max(1, Math.ceil((text?.length ?? 0) / perLine));
@@ -43,6 +47,8 @@ const lines = (text: string | undefined, perLine: number) =>
 /** Best guess at a node's size before the browser has measured it */
 export function estimateNodeSize(node: Node): Size {
   if (node.type === "textInput") return TEXT_INPUT_SIZE;
+  if (node.type === "note") return NOTE_SIZE;
+  if (node.type === "sentenceParse") return PARSER_SIZE;
   if (node.type !== "sansPlay") return TOOL_SIZE;
 
   const data = node.data as {

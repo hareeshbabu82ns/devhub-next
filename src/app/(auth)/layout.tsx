@@ -15,24 +15,24 @@ export default async function AuthLayout({
 
   return (
     <div className="relative min-h-screen flex-col items-center justify-center grid lg:max-w-none lg:grid-cols-2 lg:px-0">
-      <div className="bg-sunrise relative hidden h-full flex-col overflow-hidden p-10 text-[#fff6e0] lg:flex">
-        <Mandala className="animate-mandala absolute -bottom-40 -right-40 size-176 text-[#fff6e0]/25" />
+      <div className="bg-sunrise text-mark relative hidden h-full flex-col overflow-hidden p-10 lg:flex">
+        <Mandala className="animate-mandala absolute -bottom-40 -right-40 size-176 opacity-25" />
         <Link href="/" className="font-display relative z-20 flex items-center gap-2 text-xl font-semibold">
           <Icons.logo className="size-8" />
           {siteConfig.name}
         </Link>
         <div className="relative z-20 mt-auto max-w-md">
           <blockquote className="space-y-3">
-            <p lang="sa" className="font-shobhika text-2xl leading-relaxed">
+            <p lang="sa" className="font-deva text-2xl leading-relaxed">
               असतो मा सद्गमय ।<br />
               तमसो मा ज्योतिर्गमय ।<br />
               मृत्योर्मा अमृतं गमय ॥
             </p>
-            <p className="text-base text-[#fff6e0]/90">
+            <p className="font-serif text-base italic opacity-90">
               Lead me from the unreal to the real, from darkness to light, from
               death to immortality.
             </p>
-            <footer className="text-sm text-[#fff6e0]/75">
+            <footer className="font-mono text-xs opacity-75">
               Bṛhadāraṇyaka Upaniṣad 1.3.28
             </footer>
           </blockquote>

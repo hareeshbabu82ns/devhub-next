@@ -99,7 +99,7 @@ const SlokamDetails = ({
       <div className="grid grid-cols-1 @5xl/slokamDetails:grid-cols-2 gap-4">
         <div className="flex flex-1 flex-col p-4 rounded-md border">
           <div className="flex items-center justify-between gap-2 pb-2">
-            <p className="text-secondary">Slokam:</p>
+            <p className="text-muted-foreground">Slokam:</p>
             <EntityPlaygroundTrigger entityId={slokamId} text={slokam.text} />
           </div>
           <ArtSlokamTile
@@ -122,7 +122,7 @@ const SlokamDetails = ({
         </div>
         <div className="flex flex-1 flex-col p-4 rounded-md border">
           <div className="flex items-center justify-between pb-2">
-            <p className="text-secondary">Meaning:</p>
+            <p className="text-muted-foreground">Meaning:</p>
             <div className="flex flex-wrap justify-end gap-1">
               {["ITRANS", "SAN", "TEL", "ENG"].map((lang) => (
                 <Button
@@ -151,7 +151,7 @@ const SlokamDetails = ({
       {/* Notes & Attributes */}
       <div className="grid grid-cols-1 @5xl/slokamDetails:grid-cols-2 gap-4 pt-6">
         <div className="flex flex-1 flex-col p-4 rounded-md border overflow-x-auto">
-          <p className="text-secondary pb-2">Notes:</p>
+          <p className="text-muted-foreground pb-2">Notes:</p>
           <div
             className={`flex-1 subpixel-antialiased text-${textSize} leading-loose tracking-widest markdown-content`}
           >
@@ -159,12 +159,12 @@ const SlokamDetails = ({
           </div>
         </div>
         <div className="flex flex-1 flex-col p-4 rounded-md border overflow-x-auto">
-          <p className="text-secondary pb-2">Attributes:</p>
+          <p className="text-muted-foreground pb-2">Attributes:</p>
           <div className="flex flex-col">
             {slokam.attributes?.map((attr, idx) => (
               <React.Fragment key={idx}>
                 <div className="pb-2">
-                  <span className="text-secondary text-xl">{attr.key}</span>
+                  <span className="text-muted-foreground text-xl">{attr.key}</span>
                 </div>
                 <div
                   className={`flex-1 subpixel-antialiased text-${textSize} leading-loose tracking-widest markdown-content`}

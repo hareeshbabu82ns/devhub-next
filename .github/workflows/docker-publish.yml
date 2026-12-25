@@ -15,6 +15,11 @@ on:
       - ".github/prompts/**"
       - ".github/copilot-instructions.md"
   workflow_dispatch:
+    inputs:
+      debug:
+        description: "Deploy step: print the full webhook request/response"
+        type: boolean
+        default: false
 
 # Cancel superseded runs for the same PR/branch; never cancel release tag builds
 concurrency:
@@ -76,4 +81,39 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha,scope=docker-amd64
-          cache-to: type=gha,scope=docker-amd64,mode=max
+          cache-to:
+            type=gha,scope=docker-amd64,mode=max
+
+            # Redeploy once the images are pushed (never for PRs, which only build).
+  deploy:
+    name: Trigger deployment
+    if: github.event_name != 'pull_request'
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Trigger deployment
+        env:
+          DEPLOYMENT_HOST: ${{ secrets.DEPLOYMENT_HOST }}
+          DEPLOYMENT_APP_UUID: ${{ secrets.DEPLOYMENT_APP_UUID }}
+          DEPLOYMENT_TOKEN: ${{ secrets.DEPLOYMENT_TOKEN }}
+          DEBUG: ${{ inputs.debug || 'false' }} # inputs is empty on push, so push runs stay quiet
+        run: |
+          set -euo pipefail
+          url="https://${DEPLOYMENT_HOST}/api/v1/deploy?uuid=${DEPLOYMENT_APP_UUID}&force=false"
+          args=(-L --location-trusted --post301 --post302 --post303
+                --fail --request POST
+                --header "Authorization: Bearer ${DEPLOYMENT_TOKEN}")
+
+          if [ "$DEBUG" = "true" ]; then
+            # manual debug run: full request/response trace, body printed
+            curl -v --show-error "${args[@]}" "$url"
+            echo
+          else
+            # normal run: no output except an error message on failure
+            if ! curl --silent --show-error --output /dev/null "${args[@]}" "$url"; then
+              echo "::error::Deployment trigger failed"
+              exit 1
+            fi
+          fi
+          echo "Deployment triggered"

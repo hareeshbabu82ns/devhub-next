@@ -1,7 +1,7 @@
 {
   "name": "devhub",
   "packageManager": "pnpm@9.12.0",
-  "version": "2.1.4",
+  "version": "2.3.0",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
@@ -23,6 +23,7 @@
     "release:major": "pnpm version major && git push && git push --tags",
     "dict:pipeline": "tsx src/lib/dictionary/scripts/dictionary-pipeline-cli.ts",
     "sahitya:pipeline": "tsx src/lib/sahitya/scripts/sahitya-pipeline-cli.ts",
+    "visvarupa": "tsx src/lib/visvarupa/scripts/visvarupa-cli.ts",
     "dict:test": "jest src/lib/dictionary/__tests__/ --watch",
     "dict:examples": "tsx src/lib/dictionary/examples/dictionary-import-examples.ts",
     "dict:setup": "bash src/lib/dictionary/scripts/setup.sh"

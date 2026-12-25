@@ -1,4 +1,10 @@
-import { speechLangFor, splitForSpeech, toSpeakable } from "../speech-text";
+import {
+  dropUnspokenParts,
+  nextSpokenPart,
+  speechLangFor,
+  splitForSpeech,
+  toSpeakable,
+} from "../speech-text";
 
 describe("toSpeakable", () => {
   it("drops citations, links and formatting", () => {
@@ -38,5 +44,78 @@ describe("speechLangFor", () => {
     expect(speechLangFor("Who is Rama?")).toBe("en");
     expect(speechLangFor("रामो विग्रहवान् धर्मः")).toBe("hi-IN");
     expect(speechLangFor("శ్రీ రామ జయం")).toBe("te-IN");
+  });
+});
+
+describe("nextSpokenPart", () => {
+  it("waits for the end of a phrase", () => {
+    expect(nextSpokenPart("", "रामो राज", 0)).toEqual({ text: "", spoken: 0 });
+    expect(nextSpokenPart("", "रामो राजमणिः। सदा", 0)).toEqual({
+      text: "रामो राजमणिः।",
+      spoken: 13,
+    });
+  });
+
+  it("reads the rest once typing pauses", () => {
+    const text = "one. two";
+    expect(nextSpokenPart(text, text, 4, true)).toEqual({
+      text: "two",
+      spoken: 8,
+    });
+  });
+
+  it("reads nothing twice", () => {
+    expect(nextSpokenPart("one.", "one. two.", 4)).toEqual({
+      text: "two.",
+      spoken: 9,
+    });
+    expect(nextSpokenPart("one.", "one.", 4, true).text).toBe("");
+  });
+
+  it("carries on after a correction further up", () => {
+    expect(nextSpokenPart("one. two. thr", "ones. two. thr", 9)).toEqual({
+      text: "",
+      spoken: 10,
+    });
+  });
+
+  it("starts over when everything was replaced", () => {
+    expect(nextSpokenPart("one. two.", "new.", 9)).toEqual({
+      text: "new.",
+      spoken: 4,
+    });
+  });
+
+  it("does not read punctuation alone", () => {
+    expect(nextSpokenPart("one", "one ।।", 3, true).text).toBe("");
+  });
+});
+
+describe("dropUnspokenParts", () => {
+  const a = "धर्मक्षेत्रे कुरुक्षेत्रे";
+  const b = "मामकाः पाण्डवाश्चैव";
+
+  it.each([
+    ["a number line between lines", `${a} ।\n१\n${b} ॥`, `${a} ।\n${b} ॥`],
+    ["a dotted number line", `${a}\n1-1\n${b}`, `${a}\n${b}`],
+    ["a number first", `१.१\n${a} ।`, `${a} ।`],
+    ["a number between single dandas", `${a} । ${b} । १ ।`, `${a} । ${b} ।`],
+    ["a number after the verse", `${a} ॥ १ ॥`, `${a} ॥`],
+    ["marks and invisible characters", `${a}\n---\n\u200c\n${b}`, `${a}\n${b}`],
+    ["a Telugu number", "ధర్మక్షేత్రే\n౧\nమామకాః", "ధర్మక్షేత్రే\nమామకాః"],
+  ])("leaves out %s", (_name, text, expected) => {
+    expect(dropUnspokenParts(text)).toBe(expected);
+  });
+
+  it("keeps everything that can be read", () => {
+    for (const text of [
+      `${a} ।\n${b} ॥`,
+      `ॐ\n${a}`,
+      `${a} १०८ ${b}`,
+      "Total\n42",
+      "१०८",
+    ]) {
+      expect(dropUnspokenParts(text)).toBe(text);
+    }
   });
 });

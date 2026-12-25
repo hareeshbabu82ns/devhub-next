@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Icons } from "@/components/utils/icons";
 import { Mandala, OrnamentDivider } from "@/components/shared/mandala";
 import { siteConfig } from "@/config/site";
+import { APP_VERSION } from "@/config/version";
 
 export function HeroSection() {
   return (
@@ -64,7 +65,7 @@ export function HeroSection() {
         </div>
 
         <p className="mt-8 text-xs tracking-wide text-muted-foreground">
-          v{process.env.NEXT_PUBLIC_APP_VERSION || "1.0.0"}
+          v{APP_VERSION}
         </p>
       </div>
     </section>

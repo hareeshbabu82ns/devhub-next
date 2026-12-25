@@ -1,4 +1,5 @@
 import NextAuth from "next-auth";
+import { safeRedirect } from "@/lib/auth/redirect";
 import { authOptionsPartial } from "@/lib/auth/utils";
 import {
   apiRoutePrefix,
@@ -25,17 +26,20 @@ export default auth((req) => {
     isLoggedIn &&
     (nextUrl.pathname === "/sign-in" || nextUrl.pathname === "/sign-up")
   ) {
-    const from = queryParams.has("from")
-      ? decodeURIComponent(queryParams.get("from") || DEFAULT_LOGIN_REDIRECT)
-      : queryParams.has("callbackUrl")
-        ? decodeURIComponent(
-            queryParams.get("callbackUrl") || DEFAULT_LOGIN_REDIRECT,
-          )
-        : DEFAULT_LOGIN_REDIRECT;
-    return Response.redirect(new URL(from, nextUrl));
+    return Response.redirect(
+      safeRedirect(
+        queryParams.get("from") ?? queryParams.get("callbackUrl"),
+        nextUrl.origin,
+        DEFAULT_LOGIN_REDIRECT,
+      ),
+    );
   }
 
   if (!isLoggedIn && !isPublicRoute) {
+    // code asking for data needs an answer it can read, not a sign-in page
+    if (nextUrl.pathname.startsWith("/api/")) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
     let from = nextUrl.pathname;
     if (nextUrl.search) {
       from += nextUrl.search;
@@ -55,12 +59,12 @@ export default auth((req) => {
 export const config = {
   // Upload routes are left out on purpose: the proxy buffers request bodies
   // and caps them at 10 MB, which would truncate large uploads. Those routes
-  // (/api/upload, /api/dictionary/upload, /api/dictionary/restore) check the
-  // session themselves.
+  // (/api/upload, /api/dictionary/upload, /api/dictionary/restore,
+  // /api/visvarupa/files) check the session themselves.
   matcher: [
-    "/((?!api/upload$|api/dictionary/upload$|api/dictionary/restore$|.*\\..*|_next).*)",
+    "/((?!api/upload$|api/dictionary/upload$|api/dictionary/restore$|api/visvarupa/files$|.*\\..*|_next).*)",
     "/",
-    "/api/((?!upload$|dictionary/upload$|dictionary/restore$).*)",
+    "/api/((?!upload$|dictionary/upload$|dictionary/restore$|visvarupa/files$).*)",
     "/trpc(.*)",
   ],
 };

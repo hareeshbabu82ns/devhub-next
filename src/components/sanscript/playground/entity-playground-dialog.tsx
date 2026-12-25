@@ -202,8 +202,43 @@ export default function EntityPlaygroundDialog({
 
   const busy = loading || saving || removing;
 
+  // the canvas outlives a closed dialog, but not the page
+  const close = (next: boolean) => {
+    if (!next && started.current && isDirty()) {
+      toast.info("Your changes are not saved yet; they are kept until you leave this page.");
+    }
+    onOpenChange(next);
+  };
+
+  const latest = useRef({ save: () => {}, isDirty });
+  useEffect(() => {
+    latest.current = {
+      save: () => {
+        if (!busy && title.trim()) save(false);
+      },
+      isDirty,
+    };
+  });
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (started.current && latest.current.isDirty()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key !== "s") return;
+      event.preventDefault();
+      latest.current.save();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={close}>
       <DialogContent
         className="flex h-dvh w-screen max-w-none flex-col gap-0 p-0 sm:rounded-none"
         // typing in a node must not be taken for a dialog shortcut
@@ -241,7 +276,11 @@ export default function EntityPlaygroundDialog({
             size="sm"
             onClick={() => save(false)}
             disabled={busy || !title.trim()}
-            title={currentId ? "Save the changes" : "Save as a variation"}
+            title={
+              currentId
+                ? "Save the changes (⌘ or Ctrl + S)"
+                : "Save as a variation (⌘ or Ctrl + S)"
+            }
           >
             <SaveIcon />
             Save

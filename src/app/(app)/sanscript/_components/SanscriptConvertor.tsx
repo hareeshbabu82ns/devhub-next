@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRightIcon,
   CheckIcon,
@@ -33,6 +33,7 @@ import {
   CONVERTER_SCHEMES,
   getSchemeOption,
 } from "@/lib/sanscript/transliteration";
+import SpeechFieldControls from "@/components/inputs/SpeechFieldControls";
 import WebIMEIde from "./WebIMEIde";
 
 const STORAGE_KEY = "sanscript:convertor";
@@ -100,6 +101,7 @@ const ConvertorPane = ({
   const { isCopied, copyToClipboard } = useCopyToClipboard();
   const option = getSchemeOption(scheme);
   const isScript = option?.kind === "brahmic";
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
 
   return (
     <section className="flex min-h-0 flex-col gap-2" aria-label={title}>
@@ -123,6 +125,12 @@ const ConvertorPane = ({
         </Select>
         {/* key map for typing phonetically into a script pane */}
         {isScript && <SanscriptHelpTrigger language={scheme} />}
+        <SpeechFieldControls
+          fieldRef={fieldRef}
+          language={scheme}
+          composing={isScript}
+          live
+        />
         <Button
           type="button"
           variant="ghost"
@@ -141,6 +149,9 @@ const ConvertorPane = ({
       </div>
       <div className="flex min-h-0 flex-1">
         <WebIMEIde
+          ref={fieldRef}
+          // "Detect script" takes care of pasted text here
+          offerPasteConversion={false}
           id={`convertor-${side}`}
           // script panes get the phonetic IME, roman panes are typed as is
           language={isScript ? scheme : "NONE"}

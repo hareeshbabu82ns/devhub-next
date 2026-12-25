@@ -9,6 +9,7 @@ import {
   resolveSpeechUrl,
   speechStatus,
   synthesizeLibrary,
+  streamLibrary,
   synthesizeSpeech,
   transcribe,
 } from "../ai/speech";
@@ -17,6 +18,7 @@ import {
   appLangsForSpeech,
   asrModel,
   asrModels,
+  defaultVoiceFor,
   normalizeSpeechLanguages,
   normalizeSpeechModels,
   normalizeSpeechVoices,
@@ -30,6 +32,7 @@ import {
   speechSpeedLabel,
   speechStyleLabel,
   speechVoiceLabel,
+  toSpokenVerse,
   ttsModels,
   verseTextForSpeech,
   voiceCatalogFor,
@@ -265,6 +268,26 @@ describe("synthesizeLibrary", () => {
     });
   });
 
+  it("does not send a verse number standing on its own line", async () => {
+    const audio = () =>
+      new Response(new Uint8Array([1]), {
+        headers: { "Content-Type": "audio/wav" },
+      });
+    fetchMock.mockImplementation(async () => audio());
+    // the way a stored verse reaches the server: the bars are taken off first
+    const verse = verseTextForSpeech(
+      [{ language: "TEL", value: "శ్రీ రామ |\n|| 1-1 ||\nజయం ||" }],
+      "te",
+    );
+    expect(verse).toContain("\n1-1\n");
+    await synthesizeLibrary(verse);
+    await streamLibrary(verse);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(JSON.parse(init.body).input).toBe("శ్రీ రామ\nజయం");
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("takes model and voice defaults from the environment", async () => {
     process.env.TTS_MODEL = "indic-speak-torch";
     process.env.TTS_VOICE = "Kavya";
@@ -302,6 +325,46 @@ describe("synthesizeLibrary", () => {
   it("refuses empty text without calling the server", async () => {
     await expect(synthesizeLibrary("  ")).rejects.toThrow("Nothing to read");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("streamLibrary", () => {
+  beforeEach(() => {
+    process.env.TTS_UTILS_URL = "http://host:8000";
+  });
+
+  it("asks for a stream and passes it on", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2]), {
+        headers: { "Content-Type": "audio/wav" },
+      }),
+    );
+    const result = await streamLibrary("hello", { voice: "Kavya", speed: 1.1 });
+    expect(result.streamed).toBe(true);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      stream: true,
+      voice: "Kavya",
+      speed: 1.1,
+    });
+    const bytes = await new Response(result.body).arrayBuffer();
+    expect([...new Uint8Array(bytes)]).toEqual([1, 2]);
+  });
+
+  it("asks for the whole recording when the server cannot stream", async () => {
+    fetchMock.mockResolvedValueOnce(json({ detail: "no streaming" }, 422));
+    fetchMock.mockResolvedValueOnce(
+      json({ audio_base64: Buffer.from("abc").toString("base64") }),
+    );
+    const result = await streamLibrary("hello");
+    expect(result.streamed).toBe(false);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).stream).toBe(false);
+  });
+
+  it("reports the server's error", async () => {
+    fetchMock.mockImplementation(async () =>
+      json({ detail: "Unknown voice" }, 400),
+    );
+    await expect(streamLibrary("hello")).rejects.toThrow("Unknown voice");
   });
 });
 
@@ -498,6 +561,7 @@ describe("the live server's payloads", () => {
       "tts-1",
     ]);
     expect(options.defaultModel).toBe("indic-speak-mlx");
+    expect(options.readingModel).toBe("indic-speak-mlx");
     // an alias has the voices of the model it stands for
     expect(options.byModel["tts-1"]).toBe(options.byModel["kokoro-82m"]);
   });
@@ -614,6 +678,22 @@ describe("voices and styles", () => {
     expect(
       pickVoiceForLanguage({ voices: [], aliases: { alloy: "Amit" } }, "te"),
     ).toBe("alloy");
+  });
+
+  it("starts a new model with its automatic voice when it has one", () => {
+    const catalog = (...names: string[]) => ({
+      voices: names.map((name) => ({ name })),
+      aliases: {},
+      styles: [],
+    });
+    expect(defaultVoiceFor(catalog("anuṣṭubh", "auto"))).toBe("auto");
+    expect(defaultVoiceFor(catalog("Amit", "Kavya"))).toBe("");
+  });
+
+  it("keeps the lines of a verse that is read aloud", () => {
+    expect(toSpokenVerse("శ్రీ రామ |  జయం\n|| 1-1 ||\n**జయం** ||")).toBe(
+      "శ్రీ రామ । జయం\n॥ 1-1 ॥\nజయం ॥",
+    );
   });
 
   it("makes styles and speeds readable", () => {

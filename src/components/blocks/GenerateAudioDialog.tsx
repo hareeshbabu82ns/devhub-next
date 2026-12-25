@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAudioPlayerContext } from "react-use-audio-player";
-import { useLocalStorage } from "usehooks-ts";
 import { toast } from "sonner";
 import { AudioLines, RotateCcw, Trash2 } from "lucide-react";
 import {
@@ -17,18 +16,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  fetchSpeechOptions,
   fetchVerseSpeechSource,
   generateAudioForEntity,
 } from "@/app/(app)/entities/actions";
@@ -37,22 +26,18 @@ import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
 import { LANGUAGE_FONT_FAMILY } from "@/lib/constants";
 import {
   appLangForSpeech,
-  DEFAULT_SPEECH_STYLE,
   pickSpeechLanguage,
-  pickVoiceForLanguage,
-  sortVoicesForLanguage,
-  SPEECH_SPEEDS,
-  speechAliasLabel,
   speechLangsOnVerse,
-  speechModelLabel,
-  speechSpeedLabel,
-  speechStyleLabel,
-  speechVoiceLabel,
   verseTextForSpeech,
-  voiceCatalogFor,
 } from "@/lib/audio/speech-options";
 import { cn } from "@/lib/utils";
 import DeleteAudioDialog from "./DeleteAudioDialog";
+import SpeechChoiceFields, {
+  initialSpeechChoice,
+  useAudioPrefs,
+  useSpeechOptions,
+  type SpeechChoice,
+} from "./SpeechChoiceFields";
 
 interface GenerateAudioDialogProps {
   open: boolean;
@@ -64,28 +49,7 @@ interface GenerateAudioDialogProps {
   onGenerated?: (audioUrl: string) => void;
 }
 
-/** What was used last, so a chapter can be recorded verse after verse. */
-type AudioPrefs = {
-  model?: string;
-  style?: string;
-  speed?: number;
-  /** Voice per speech language. */
-  voices?: Record<string, string>;
-};
-const LS_VERSE_AUDIO_PREFS = "verse-audio-prefs";
-
-/** The wanted style when the model has it, else its neutral or first one. */
-const pickStyle = (styles: string[], wanted?: string) =>
-  [wanted, DEFAULT_SPEECH_STYLE].find(
-    (s): s is string => !!s && styles.includes(s),
-  ) ??
-  styles[0] ??
-  "";
-
 type Preview = { url: string; autoPlay: boolean };
-
-const SELECT_TRIGGER = "h-10 w-full [&>span]:truncate";
-const SELECT_CONTENT = "max-h-72 max-w-[calc(100vw-2rem)]";
 
 /**
  * Generates (or regenerates) a verse's recording: the text to read can be
@@ -109,17 +73,8 @@ export default function GenerateAudioDialog({
   const player = useAudioPlayerContext();
   const playerRef = useRef(player);
   playerRef.current = player;
-  const [prefs, setPrefs] = useLocalStorage<AudioPrefs>(
-    LS_VERSE_AUDIO_PREFS,
-    {},
-  );
-
-  const options = useQuery({
-    queryKey: ["speechOptions"],
-    queryFn: () => fetchSpeechOptions(),
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  });
+  const [prefs, rememberPrefs] = useAudioPrefs();
+  const options = useSpeechOptions();
   // read once per opening and never invalidated: what is typed here must
   // survive the entity refetches that follow a generation
   const source = useQuery({
@@ -131,12 +86,8 @@ export default function GenerateAudioDialog({
     refetchOnReconnect: false,
   });
 
-  const [language, setLanguage] = useState("");
   const [text, setText] = useState("");
-  const [model, setModel] = useState("");
-  const [voice, setVoice] = useState("");
-  const [style, setStyle] = useState("");
-  const [speed, setSpeed] = useState(1);
+  const [choice, setChoice] = useState<SpeechChoice | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -154,16 +105,8 @@ export default function GenerateAudioDialog({
     initialised.current = true;
     const o = options.data;
     const lang = pickSpeechLanguage(o.languages, source.data.texts, appLanguage);
-    setLanguage(lang);
     setText(verseTextForSpeech(source.data.texts, lang));
-    const startModel = o.models.some((m) => m.id === prefs.model)
-      ? prefs.model!
-      : o.defaultModel;
-    const startCatalog = voiceCatalogFor(o, startModel);
-    setModel(startModel);
-    setVoice(pickVoiceForLanguage(startCatalog, lang, prefs.voices?.[lang]));
-    setStyle(pickStyle(startCatalog.styles, prefs.style));
-    setSpeed(SPEECH_SPEEDS.includes(prefs.speed ?? 1) ? (prefs.speed ?? 1) : 1);
+    setChoice(initialSpeechChoice(o, lang, prefs));
     setAudioUrl(source.data.audio);
     setPreview(
       source.data.audio ? { url: source.data.audio, autoPlay: false } : null,
@@ -171,7 +114,7 @@ export default function GenerateAudioDialog({
   }, [options.data, source.data, appLanguage, prefs]);
 
   const generation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ model, voice, style, speed }: SpeechChoice) => {
       const result = await generateAudioForEntity(entityId, {
         text,
         model,
@@ -186,16 +129,11 @@ export default function GenerateAudioDialog({
       playerRef.current.pause();
       previewRef.current?.pause();
     },
-    onSuccess: (url) => {
+    onSuccess: (url, used) => {
       setAudioUrl(url);
       // the file keeps its name: the version makes the browser fetch it anew
       setPreview({ url: `${url}?v=${Date.now()}`, autoPlay: true });
-      setPrefs((old) => ({
-        model,
-        style,
-        speed,
-        voices: { ...old.voices, [language]: voice },
-      }));
+      rememberPrefs(used);
       toast.success("Audio generated");
       onGenerated?.(url);
       // the verse has (new) audio: lists must pick that up
@@ -210,52 +148,21 @@ export default function GenerateAudioDialog({
   const o = options.data;
   const texts = source.data?.texts;
   const onVerse = speechLangsOnVerse(texts);
-  const languages = (o?.languages ?? []).filter((l) => l.code !== "auto");
-  // scripts the verse has come first
-  const languageChoices = [
-    ...languages.filter((l) => onVerse.has(l.code)),
-    ...languages.filter((l) => !onVerse.has(l.code)),
-  ];
-  // voices and styles differ between models
-  const catalog = o ? voiceCatalogFor(o, model) : undefined;
-  const voices = sortVoicesForLanguage(catalog?.voices ?? [], language);
-  const aliases = Object.entries(catalog?.aliases ?? {});
-  const styles = catalog?.styles ?? [];
+  const language = choice?.language ?? "";
   const originalText = verseTextForSpeech(texts, language);
   const languageName =
-    languages.find((l) => l.code === language)?.name ?? language;
+    o?.languages.find((l) => l.code === language)?.name ?? language;
   const appLang = appLangForSpeech(language);
 
-  const changeLanguage = (code: string) => {
-    if (!o) return;
-    setLanguage(code);
-    const verseText = verseTextForSpeech(texts, code);
-    if (verseText) setText(verseText);
-    setVoice(
-      pickVoiceForLanguage(voiceCatalogFor(o, model), code, prefs.voices?.[code]),
-    );
-  };
-
-  const changeModel = (next: string) => {
-    if (!o) return;
-    setModel(next);
-    const nextCatalog = voiceCatalogFor(o, next);
-    const known =
-      nextCatalog.voices.some((v) => v.name === voice) ||
-      voice in nextCatalog.aliases;
-    if (!known) {
-      setVoice(
-        pickVoiceForLanguage(nextCatalog, language, prefs.voices?.[language]),
-      );
+  const changeChoice = (next: SpeechChoice) => {
+    if (next.language !== language) {
+      const verseText = verseTextForSpeech(texts, next.language);
+      if (verseText) setText(verseText);
     }
-    if (!nextCatalog.styles.includes(style)) {
-      setStyle(pickStyle(nextCatalog.styles, prefs.style));
-    }
+    setChoice(next);
   };
 
   const busy = generation.isPending;
-  // a language is chosen as soon as the form has been filled
-  const ready = !!o && !!language;
   const loadError = options.error ?? source.error;
   const verseMissing = source.isSuccess && !source.data;
 
@@ -281,7 +188,7 @@ export default function GenerateAudioDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {!ready ? (
+        {!o || !choice ? (
           <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
             {loadError || verseMissing ? (
               <>
@@ -367,124 +274,14 @@ export default function GenerateAudioDialog({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${id}-language`}>Language / script</Label>
-                <Select
-                  value={language}
-                  onValueChange={changeLanguage}
-                  disabled={busy}
-                >
-                  <SelectTrigger id={`${id}-language`} className={SELECT_TRIGGER}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className={SELECT_CONTENT}>
-                    {languageChoices.map((l) => (
-                      <SelectItem key={l.code} value={l.code}>
-                        {l.name}
-                        {onVerse.has(l.code) ? " ✓ (on verse)" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${id}-voice`}>Voice</Label>
-                <Select value={voice} onValueChange={setVoice} disabled={busy}>
-                  <SelectTrigger id={`${id}-voice`} className={SELECT_TRIGGER}>
-                    <SelectValue placeholder="Choose a voice" />
-                  </SelectTrigger>
-                  <SelectContent className={SELECT_CONTENT}>
-                    {voices.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Voices</SelectLabel>
-                        {voices.map((v) => (
-                          <SelectItem key={v.name} value={v.name}>
-                            {speechVoiceLabel(v)}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    )}
-                    {aliases.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>OpenAI names</SelectLabel>
-                        {aliases
-                          .filter(([alias]) => !voices.some((v) => v.name === alias))
-                          .map(([alias, target]) => (
-                            <SelectItem key={alias} value={alias}>
-                              {speechAliasLabel(alias, target)}
-                            </SelectItem>
-                          ))}
-                      </SelectGroup>
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${id}-style`}>Delivery style / mood</Label>
-                <Select
-                  value={style}
-                  onValueChange={setStyle}
-                  disabled={busy || styles.length === 0}
-                >
-                  <SelectTrigger id={`${id}-style`} className={SELECT_TRIGGER}>
-                    <SelectValue
-                      placeholder={styles.length ? undefined : "Not offered by this model"}
-                    />
-                  </SelectTrigger>
-                  <SelectContent className={SELECT_CONTENT}>
-                    {styles.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {speechStyleLabel(s)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${id}-model`}>Model</Label>
-                  <Select value={model} onValueChange={changeModel} disabled={busy}>
-                    <SelectTrigger id={`${id}-model`} className={SELECT_TRIGGER}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className={SELECT_CONTENT}>
-                      {o.models.map((m) => (
-                        <SelectItem
-                          key={m.id}
-                          value={m.id}
-                          title={m.description}
-                        >
-                          {speechModelLabel(m)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${id}-speed`}>Speed</Label>
-                  <Select
-                    value={String(speed)}
-                    onValueChange={(v) => setSpeed(Number(v))}
-                    disabled={busy}
-                  >
-                    <SelectTrigger id={`${id}-speed`} className={SELECT_TRIGGER}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className={SELECT_CONTENT}>
-                      {SPEECH_SPEEDS.map((s) => (
-                        <SelectItem key={s} value={String(s)}>
-                          {speechSpeedLabel(s)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </div>
+            <SpeechChoiceFields
+              options={o}
+              value={choice}
+              onChange={changeChoice}
+              prefs={prefs}
+              available={onVerse}
+              disabled={busy}
+            />
 
             <div className="flex min-h-14 flex-col justify-center gap-1.5">
               {busy ? (
@@ -547,8 +344,8 @@ export default function GenerateAudioDialog({
           <Button
             type="button"
             className="h-10"
-            disabled={!ready || busy || !text.trim() || !voice}
-            onClick={() => generation.mutate()}
+            disabled={busy || !text.trim() || !choice?.voice}
+            onClick={() => choice && generation.mutate(choice)}
           >
             {busy ? <Spinner /> : <AudioLines />}
             {audioUrl ? "Regenerate Audio" : "Generate Audio"}

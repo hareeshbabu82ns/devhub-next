@@ -1,4 +1,10 @@
-export const publicRoutes = ["/", "/sign-in", "/sign-up", "/api/panchangam"];
+export const publicRoutes = [
+  "/",
+  "/sign-in",
+  "/sign-up",
+  "/api/panchangam",
+  "/api/health",
+];
 
 export const privateRoutes = [
   "/dashboard",

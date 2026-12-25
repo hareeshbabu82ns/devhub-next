@@ -239,6 +239,17 @@ const toItem = (
   };
 };
 
+/** A mention written by an importer (`src` set), carried over when the model re-reads a verse. */
+type ImportedMention = {
+  key: string;
+  rel: string;
+  why: string | null;
+  src: string | null;
+  pred: string | null;
+  locus: string | null;
+  quote: string | null;
+};
+
 type KnownConcept = {
   label: string;
   aliases: Set<string>;
@@ -381,6 +392,7 @@ async function extractGroup(
   container: Container,
   group: Item[],
   previous: Map<string, string[]>,
+  imported: Map<string, ImportedMention[]>,
 ) {
   const known = [...run.known.values()]
     .sort((a, b) => b.hits - a.hits)
@@ -428,7 +440,11 @@ async function extractGroup(
         type: item.row.type,
         order: item.row.order,
         graphHash: item.graphHash,
-        mentions: extraction.mentions.get(i + 1) ?? [],
+        // what an importer (Viśvarūpa) attached stays next to what the model found
+        mentions: [
+          ...(extraction.mentions.get(i + 1) ?? []),
+          ...(imported.get(item.row.id) ?? []),
+        ],
       };
       return db.ragChunk.upsert({
         where: { entityId: item.row.id },
@@ -437,7 +453,13 @@ async function extractGroup(
       });
     }),
   );
-  await db.ragRelation.deleteMany({ where: { entityId: { in: ids } } });
+  // only the model's own relations: imported ones carry a `source`
+  await db.ragRelation.deleteMany({
+    where: {
+      entityId: { in: ids },
+      OR: [{ source: null }, { source: { isSet: false } }],
+    },
+  });
   if (extraction.relations.length > 0) {
     await db.ragRelation.createMany({
       data: extraction.relations.map((r) => ({
@@ -501,6 +523,9 @@ async function processContainer(
     const previous = new Map(
       existing.map((c) => [c.entityId, c.mentions.map((m) => m.key)]),
     );
+    const imported = new Map(
+      existing.map((c) => [c.entityId, c.mentions.filter((m) => m.src)]),
+    );
     const concurrency = Math.max(
       1,
       Math.min(8, Number(process.env.AI_RAG_CONCURRENCY) || 1),
@@ -513,7 +538,9 @@ async function processContainer(
       await Promise.all(
         groups
           .slice(i, i + concurrency)
-          .map((group) => extractGroup(run, container, group, previous)),
+          .map((group) =>
+            extractGroup(run, container, group, previous, imported),
+          ),
       );
       await flush(run);
     }
@@ -537,7 +564,23 @@ export async function recountConcepts(keys: string[] | null) {
       ],
     })) as unknown as { _id: string; n: number }[];
     const counts = new Map(counted.map((c) => [c._id, c.n]));
-    const unused = part.filter((key) => !counts.has(key));
+    const unmentioned = part.filter((key) => !counts.has(key));
+    // concepts an importer brought in stay even when no verse mentions them
+    // (a Viśvarūpa boon or lineage may only appear in relations)
+    const imported = new Set(
+      unmentioned.length > 0
+        ? (
+            await db.ragConcept.findMany({
+              where: { key: { in: unmentioned }, sources: { isEmpty: false } },
+              select: { key: true },
+            })
+          ).map((c) => c.key)
+        : [],
+    );
+    const unused = unmentioned.filter((key) => !imported.has(key));
+    for (const key of imported) {
+      await db.ragConcept.updateMany({ where: { key }, data: { count: 0 } });
+    }
     await Promise.all(
       [...counts].map(([key, count]) =>
         db.ragConcept.updateMany({ where: { key }, data: { count } }),

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import WebIMEIde from "@/app/(app)/sanscript/_components/WebIMEIde";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -154,12 +154,16 @@ export default function EntityAnnotations({
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="annotation-text">Text (markdown)</Label>
-        <Textarea
+        <WebIMEIde
+          key={draft.language}
           id="annotation-text"
           autoFocus
-          className="min-h-36"
+          className="min-h-48"
+          language={draft.language}
+          enablePersistence={false}
+          withSpeech
           value={draft.text}
-          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+          onValueChange={(text) => setDraft({ ...draft, text })}
         />
       </div>
       <div className="flex justify-end gap-2">
@@ -282,7 +286,7 @@ export default function EntityAnnotations({
               className="flex min-w-0 flex-col gap-3 rounded-md border p-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-secondary">
+                <h3 className="text-muted-foreground">
                   {kind.plural}
                   {kind.private && (
                     <span className="pl-2 text-xs text-muted-foreground">

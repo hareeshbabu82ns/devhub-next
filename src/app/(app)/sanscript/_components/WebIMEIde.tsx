@@ -27,11 +27,16 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { RotateCcw } from "lucide-react";
+import { KeyboardIcon, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import SpeechFieldControls from "@/components/inputs/SpeechFieldControls";
+import { setFieldValue, writeValue } from "@/lib/dom/field-value";
 import type { SuggestionProvider } from "@/lib/sanscript/suggestion-provider";
 import { StaticSuggestionProvider } from "@/lib/sanscript/static-suggestion-provider";
 import { rankAndMergeSuggestions } from "@/lib/sanscript/suggestion-provider";
 import {
+  convertTextSmart,
+  detectBrahmicScheme,
   getSchemeOption,
   needsTransliteration,
 } from "@/lib/sanscript/transliteration";
@@ -65,21 +70,17 @@ export interface WebIMEIdeProps
   onValueChange?: (value: string) => void;
   /** Extra controls rendered in the toolbar, before the language selector */
   actions?: React.ReactNode;
+  /** Dictation and reading aloud in the toolbar */
+  withSpeech?: boolean;
+  /**
+   * Offer to convert pasted text that is in another script than the one
+   * being typed (default: true)
+   */
+  offerPasteConversion?: boolean;
 }
 
 // Same word boundaries the IME itself uses
 const WORD_BEFORE_CARET = /[^\s.,?!()]+$/;
-
-const setNativeValue = (el: HTMLTextAreaElement, value: string) => {
-  // Go through the prototype setter so React notices the change by itself
-  // and fires onChange for the event being dispatched.
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLTextAreaElement.prototype,
-    "value",
-  )?.set;
-  if (setter) setter.call(el, value);
-  else el.value = value;
-};
 
 const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
   (
@@ -97,8 +98,12 @@ const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
       languages = LANGUAGE_TO_TRANSLITERATION_DDLB,
       onValueChange,
       actions,
+      withSpeech = false,
+      offerPasteConversion = true,
       onChange,
       onKeyUp,
+      onKeyDown,
+      onPaste,
       ...props
     },
     fwdRef,
@@ -117,7 +122,10 @@ const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
       validLanguages: languages,
     });
 
-    const imeScheme = getImeScheme(lang);
+    // the phonetic keyboard of the language, and whether it is switched on
+    const languageScheme = getImeScheme(lang);
+    const [phonetic, setPhonetic] = useState(true);
+    const imeScheme = phonetic ? languageScheme : undefined;
 
     // Initialize suggestion provider (default to static if not provided)
     const provider = useRef<SuggestionProvider>(
@@ -235,7 +243,7 @@ const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
         if (!replacement || replacement === word) return;
 
         const start = before.length - word.length;
-        setNativeValue(
+        writeValue(
           el,
           el.value.slice(0, start) + replacement + el.value.slice(caret - 1),
         );
@@ -258,6 +266,59 @@ const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
         el.removeEventListener("tribute-replaced", handleReplaced);
       };
     }, [lang, imeScheme, textSize]);
+
+    /** Text pasted in another script: one tap brings it into this one. */
+    const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+      onPaste?.(e);
+      if (!offerPasteConversion || !languageScheme || e.defaultPrevented) return;
+      const el = e.currentTarget;
+      const pasted = e.clipboardData.getData("text").replace(/\r\n?/g, "\n");
+      const found = getSchemeOption(detectBrahmicScheme(pasted));
+      const target = getSchemeOption(lang);
+      if (!found || !target || found.scheme === target.scheme) return;
+      const start = el.selectionStart ?? 0;
+      toast.info(`Pasted ${found.label} text`, {
+        action: {
+          label: `Convert to ${target.label}`,
+          onClick: () => {
+            // only if the text is still where it was pasted
+            const end = start + pasted.length;
+            if (el.value.slice(start, end) !== pasted) return;
+            const converted = convertTextSmart(pasted, target.value);
+            setFieldValue(
+              el,
+              el.value.slice(0, start) + converted + el.value.slice(end),
+              start + converted.length,
+            );
+          },
+        },
+      });
+    };
+
+    const phoneticToggle = languageScheme && (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className={cn(
+          "size-8",
+          phonetic ? "text-primary" : "text-muted-foreground",
+        )}
+        aria-pressed={phonetic}
+        aria-label="Phonetic typing"
+        title={
+          phonetic
+            ? "Phonetic typing is on: rAma becomes script (Ctrl+G to switch off)"
+            : "Phonetic typing is off (Ctrl+G to switch on)"
+        }
+        onClick={() => {
+          setPhonetic((on) => !on);
+          textRef.current?.focus();
+        }}
+      >
+        <KeyboardIcon className="size-4" />
+      </Button>
+    );
 
     const languageHelper = (
       <SanscriptHelpTrigger
@@ -331,6 +392,7 @@ const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
       label !== undefined ||
       withLanguageSelector ||
       showHelpIcon ||
+      withSpeech ||
       actions !== undefined;
 
     const fontClass =
@@ -343,7 +405,16 @@ const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
           <div className="absolute flex w-full flex-row items-center justify-between gap-2 border-b p-2 px-2 sm:px-4 h-12">
             <div className="min-w-0 truncate">{label}</div>
             <div className="flex shrink-0 flex-row items-center">
+              {withSpeech && (
+                <SpeechFieldControls
+                  fieldRef={textRef}
+                  language={lang}
+                  composing={!!imeScheme}
+                  live
+                />
+              )}
               {actions}
+              {phoneticToggle}
               {withLanguageSelector ? languageSelector : null}
               {showHelpIcon && languageHelper}
             </div>
@@ -363,6 +434,15 @@ const WebIMEIde = React.forwardRef<HTMLTextAreaElement, WebIMEIdeProps>(
           onChange={(e) => {
             onChange?.(e);
             onValueChange?.(e.target.value);
+          }}
+          onPaste={handlePaste}
+          onKeyDown={(e) => {
+            // the shortcut Indian input tools have always used
+            if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "g") {
+              e.preventDefault();
+              if (languageScheme) setPhonetic((on) => !on);
+            }
+            onKeyDown?.(e);
           }}
           onKeyUp={(e) => {
             if (e.ctrlKey && e.key === "i") setInfoOpen(true);

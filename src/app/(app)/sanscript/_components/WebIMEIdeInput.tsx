@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import WebIME from "webime";
 
 import {
@@ -11,24 +11,21 @@ import {
 } from "@/components/ui/select";
 import {
   getImeScheme,
-  LANGUAGE_TO_TRANSLITERATION_DDLB,
+  IME_LANGUAGES_ALL,
   transliterateText,
 } from "./utils";
-import { safeTransliterate } from "@/lib/sanscript/transliteration";
+import {
+  detectBrahmicScheme,
+  safeTransliterate,
+} from "@/lib/sanscript/transliteration";
+import SpeechFieldControls from "@/components/inputs/SpeechFieldControls";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { SearchIcon, RotateCcw } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import { useTextSizeAtomValue } from "@/hooks/use-config";
 import SanscriptHelpTrigger from "@/components/sanscript/SanscriptHelpTrigger";
 import { LANGUAGE_FONT_FAMILY, LANGUAGE_SCHEME_MAP } from "@/lib/constants";
 import { useWebIMELanguagePersistence } from "@/hooks/use-webime-language-persistence";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import type { SuggestionProvider } from "@/lib/sanscript/suggestion-provider";
 import { StaticSuggestionProvider } from "@/lib/sanscript/static-suggestion-provider";
 import { rankAndMergeSuggestions } from "@/lib/sanscript/suggestion-provider";
@@ -41,6 +38,8 @@ export interface WebIMEIdeProps extends React.ComponentProps<"input"> {
   showSearchIcon?: boolean;
   withLanguageSelector?: boolean;
   showHelpIcon?: boolean;
+  /** Offer to dictate the text (default: true) */
+  withDictation?: boolean;
   /** Target transliteration scheme for output */
   valueAs?: string;
   /** Callback when text changes, includes the processed text and selected language */
@@ -74,6 +73,7 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
       withLanguageSelector = false,
       showSearchIcon = false,
       showHelpIcon = false,
+      withDictation = true,
       valueAs = "itrans_dravidian",
       onTextChange,
       storageKey = "webimeLanguage",
@@ -84,19 +84,15 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
     _fwdRef,
   ) => {
     const textSize = useTextSizeAtomValue();
-    const [isDropdownActive, setIsDropdownActive] = useState<boolean>(false);
-    const currentValueRef = useRef<string>("");
-    const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const timeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const imeRef = useRef<WebIME<Record<string, string>> | null>(null);
 
     // Use persistence hook for language state management
-    const {
-      language: lang,
-      setLanguage,
-      resetLanguage,
-      isLanguagePersisted,
-      userHasSelectedLanguage,
-      setUserHasSelectedLanguage,
-    } = useWebIMELanguagePersistence(language, storageKey);
+    const { language: lang, setLanguage } = useWebIMELanguagePersistence(
+      language,
+      storageKey,
+      { validLanguages: IME_LANGUAGES_ALL },
+    );
 
     // Initialize suggestion provider (default to static if not provided)
     const provider = useRef<SuggestionProvider>(
@@ -116,70 +112,31 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
     const toOutputScheme = (value: string) =>
       safeTransliterate(
         value,
-        getImeScheme(lang) ?? "",
+        // text pasted in another script is read as what it is
+        getImeScheme(detectBrahmicScheme(value)) ?? getImeScheme(lang) ?? "",
         LANGUAGE_SCHEME_MAP[valueAs] ?? valueAs,
       );
 
-    const onChangeHandler = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const report = (value: string) => {
       if (!onTextChange) return;
+      onTextChange(lang === "NONE" ? value : toOutputScheme(value), lang);
+    };
+    // Latest handler, readable from DOM listeners without re-attaching the IME
+    const reportRef = useRef(report);
+    reportRef.current = report;
 
-      const value = event.target ? event.target.value : "";
-      currentValueRef.current = value; // Store the current value
-
-      // If language is "NONE", no WebIME is active, so trigger onTextChange immediately
+    const onChangeHandler = (event: React.ChangeEvent<HTMLInputElement>) => {
+      const { value } = event.target;
+      clearTimeout(timeoutRef.current);
       if (lang === "NONE") {
-        onTextChange(value, lang);
+        report(value);
         return;
       }
-
-      // Clear any existing timeout
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-
-      // For other languages with WebIME, use a delay to check if dropdown appears
+      // The IME opens its suggestions a moment after the key press. While
+      // they are open the word is unfinished: picking one reports it.
       timeoutRef.current = setTimeout(() => {
-        // Check multiple ways that WebIME dropdown might be visible
-        const tributeContainer = document.querySelector(
-          ".tribute-container",
-        ) as HTMLElement;
-        const popoverElements = document.querySelectorAll(
-          '[class*="bg-popover"]',
-        );
-
-        // Check if any WebIME-related elements are visible
-        let isDropdownVisible = false;
-
-        if (tributeContainer) {
-          isDropdownVisible =
-            tributeContainer.style.display !== "none" &&
-            tributeContainer.offsetHeight > 0 &&
-            tributeContainer.offsetWidth > 0;
-        }
-
-        // Also check for any popover-style elements that might be the WebIME dropdown
-        if (!isDropdownVisible) {
-          for (const el of popoverElements) {
-            const htmlEl = el as HTMLElement;
-            if (htmlEl.offsetHeight > 0 && htmlEl.offsetWidth > 0) {
-              isDropdownVisible = true;
-              break;
-            }
-          }
-        }
-
-        // Don't trigger onTextChange when dropdown is active OR visible in DOM
-        if (isDropdownActive || isDropdownVisible) {
-          return;
-        }
-
-        // Use the stored value to prevent race conditions
-        const currentValue = currentValueRef.current;
-
-        onTextChange(toOutputScheme(currentValue), lang);
-
-        timeoutRef.current = null; // Clear the ref after execution
-      }, 150); // Increased delay to 150ms to allow WebIME processing
+        if (!imeRef.current?.isActive) report(value);
+      }, 150);
     };
 
     const valuesCallbackIME = async (
@@ -204,10 +161,13 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
         return;
       }
 
+      const imeScheme = getImeScheme(lang);
+      if (!imeScheme) return cb([]);
+
       // For other languages, combine transliteration with suggestions
       const transOut = transliterateText({
         text,
-        toScheme: LANGUAGE_TO_TRANSLITERATION_DDLB[lang].scheme,
+        toScheme: imeScheme,
       });
 
       // Get additional suggestions from provider
@@ -215,7 +175,7 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
         const suggestions = await provider.current.getSuggestions(text, {
           language: lang,
           limit: 10,
-          fromScheme: LANGUAGE_TO_TRANSLITERATION_DDLB[lang].scheme,
+          fromScheme: imeScheme,
         });
 
         // Convert transliterations to suggestion format
@@ -256,16 +216,8 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
       if (!textRef?.current) return;
       const currentRef = textRef.current;
 
-      // Don't create WebIME instance for "NONE" language - just use normal input
-      if (lang === "NONE") {
-        return () => {
-          // Clean up any pending timeout
-          if (timeoutRef.current) {
-            clearTimeout(timeoutRef.current);
-            timeoutRef.current = null;
-          }
-        };
-      }
+      // without a script to type in, this is an ordinary input
+      if (!getImeScheme(lang)) return () => clearTimeout(timeoutRef.current);
 
       const ime = new WebIME({
         values: valuesCallbackIME,
@@ -276,125 +228,57 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
         menuItemTemplate: (item) => (item.original as { value: string }).value,
       });
 
-      // Event handler functions
-      const handleTributeReplaced = (e: any) => {
-        setIsDropdownActive(false);
-        // Handle selection - trigger onTextChange with the selected value
-        if (onTextChange && e.detail?.item?.original?.value) {
-          const selectedValue = e.detail.item.original.value;
-
-          // For transliteration languages, apply transliteration if needed
-          onTextChange(toOutputScheme(selectedValue), lang);
-        }
+      // The IME writes the chosen word into the field itself, so there is no
+      // change event for it: report the whole text as it stands now.
+      const handleReplaced = () => {
+        clearTimeout(timeoutRef.current);
+        reportRef.current(currentRef.value.trim());
       };
-
-      const handleTributeActiveTrue = () => {
-        setIsDropdownActive(true);
-      };
-
-      const handleTributeActiveFalse = () => {
-        setIsDropdownActive(false);
-      };
-
-      // Listen for tribute events - note the correct event names
-      currentRef.addEventListener("tribute-replaced", handleTributeReplaced);
-      currentRef.addEventListener(
-        "tribute-active-true",
-        handleTributeActiveTrue,
-      );
-      currentRef.addEventListener(
-        "tribute-active-false",
-        handleTributeActiveFalse,
-      );
-
-      ime.attach(textRef.current as never);
+      currentRef.addEventListener("tribute-replaced", handleReplaced);
+      imeRef.current = ime;
+      ime.attach(currentRef as never);
 
       return () => {
+        ime.hideMenu();
         ime.detach(currentRef as never);
-        // Clean up event listeners
-        currentRef.removeEventListener(
-          "tribute-replaced",
-          handleTributeReplaced,
-        );
-        currentRef.removeEventListener(
-          "tribute-active-true",
-          handleTributeActiveTrue,
-        );
-        currentRef.removeEventListener(
-          "tribute-active-false",
-          handleTributeActiveFalse,
-        );
-
-        // Clean up any pending timeout
-        if (timeoutRef.current) {
-          clearTimeout(timeoutRef.current);
-          timeoutRef.current = null;
-        }
+        imeRef.current = null;
+        currentRef.removeEventListener("tribute-replaced", handleReplaced);
+        clearTimeout(timeoutRef.current);
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [lang, textSize, onTextChange, valueAs]);
+    }, [lang, textSize]);
 
-    const languageSelector = (
-      <div className="absolute right-0 top-0 flex items-center gap-1">
-        {isLanguagePersisted && (
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    resetLanguage();
-                    if (onLanguageChange) {
-                      onLanguageChange(language || "NONE");
-                    }
-                  }}
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>Reset to default language</p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+    const trailing = (
+      <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
+        {withDictation && (
+          <SpeechFieldControls fieldRef={textRef} language={lang} reads={false} />
         )}
-        <Select
-          value={lang}
-          onValueChange={(newLang) => {
-            setLanguage(newLang);
-            if (onLanguageChange) {
-              onLanguageChange(newLang);
-            }
-          }}
-        >
-          <SelectTrigger className="border-0 border-l-2 h-8 w-[100px]">
-            <SelectValue placeholder="Input Language..." />
-            {isLanguagePersisted && (
-              <span className="ml-1 text-xs text-muted-foreground">●</span>
-            )}
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {Object.keys(LANGUAGE_TO_TRANSLITERATION_DDLB).map(
-                (l: string) => (
-                  <SelectItem key={l} value={l}>
-                    {LANGUAGE_TO_TRANSLITERATION_DDLB[l].label}
-                    {isLanguagePersisted && lang === l && (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        (saved)
-                      </span>
-                    )}
+        {withLanguageSelector && (
+          <Select
+            value={lang}
+            onValueChange={(newLang) => {
+              setLanguage(newLang);
+              onLanguageChange?.(newLang);
+            }}
+          >
+            <SelectTrigger
+              className="h-8 w-[100px] border-0 shadow-none"
+              aria-label="Typing language"
+              title="Script to type in: rAma becomes రామ or राम"
+            >
+              <SelectValue placeholder="Type in..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {Object.entries(IME_LANGUAGES_ALL).map(([code, { label }]) => (
+                  <SelectItem key={code} value={code}>
+                    {label}
                   </SelectItem>
-                ),
-              )}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        )}
       </div>
     );
 
@@ -403,7 +287,7 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
     return (
       <div className={cn("relative flex flex-1", containerClassName)}>
         {showSearchIcon && (
-          <SearchIcon className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" />
+          <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         )}
         <Input
           ref={textRef}
@@ -413,14 +297,17 @@ const WebIMEIdeInput = React.forwardRef<HTMLInputElement, WebIMEIdeProps>(
               LANGUAGE_FONT_FAMILY[lang as keyof typeof LANGUAGE_FONT_FAMILY],
             `leading-loose tracking-widest`,
             showSearchIcon && "pl-8",
-            withLanguageSelector &&
-              (isLanguagePersisted ? "pr-[150px]" : "pr-[110px]"),
+            withLanguageSelector
+              ? withDictation
+                ? "pr-[144px]"
+                : "pr-[110px]"
+              : withDictation && "pr-10",
             className,
           )}
           onChange={onChangeHandler}
           {...props}
         />
-        {withLanguageSelector && languageSelector}
+        {trailing}
         {showHelpIcon && languageHelper}
       </div>
     );

@@ -20,6 +20,12 @@ export type AccentOption = {
 
 export const PAPER_THEMES: ThemeOption[] = [
   {
+    id: "parchment",
+    label: "Parchment",
+    hint: "Canon bookplate paper",
+    swatch: ["#f1ebdf", "#1c1813"],
+  },
+  {
     id: "chandan",
     label: "Chandan",
     hint: "Sandalwood paper",
@@ -35,6 +41,12 @@ export const PAPER_THEMES: ThemeOption[] = [
 
 export const BOARD_THEMES: ThemeOption[] = [
   {
+    id: "obsidian",
+    label: "Obsidian",
+    hint: "Canon night sky, gilt lines",
+    swatch: ["#0b0a08", "#ece4d1"],
+  },
+  {
     id: "chalkboard",
     label: "Chalkboard",
     hint: "Green slate, chalk text",
@@ -49,6 +61,7 @@ export const BOARD_THEMES: ThemeOption[] = [
 ];
 
 export const ACCENTS: AccentOption[] = [
+  { id: "gilt", label: "Gilt", swatch: ["#8e6a24", "#c9a45c"] },
   { id: "saffron", label: "Saffron", swatch: ["#b84a14", "#f0b06a"] },
   { id: "kumkum", label: "Kumkum", swatch: ["#99243a", "#ec8894"] },
   { id: "lotus", label: "Lotus", swatch: ["#a5316a", "#e89cbd"] },

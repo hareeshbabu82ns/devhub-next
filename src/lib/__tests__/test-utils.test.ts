@@ -237,7 +237,8 @@ describe("Test Utility Functions", () => {
 
     describe("addDays", () => {
       it("should add days to date", () => {
-        const date = new Date("2024-01-01");
+        // local midnight, as the days are counted in local time
+        const date = new Date(2024, 0, 1);
         const result = addDays(date, 5);
         expect(result.getDate()).toBe(6);
       });

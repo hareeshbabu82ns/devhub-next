@@ -2,6 +2,7 @@ import TextSizeSelector from "@/components/blocks/text-size-selector";
 import LanguageSelector from "@/components/blocks/language-selector";
 import QueryResultsLimitSelector from "@/components/blocks/result-limit-selector";
 import AppearanceSettings from "../_components/AppearanceSettings";
+import VoiceSettings from "../_components/VoiceSettings";
 import {
   LANGUAGE_MEANING_SELECT_KEY,
   LANGUAGE_SELECT_KEY,
@@ -28,6 +29,7 @@ const GeneralSettings = () => {
           <LanguageSelector storageKey={LANGUAGE_MEANING_SELECT_KEY} />
         </div>
       </div>
+      <VoiceSettings />
       <AppearanceSettings />
     </div>
   );
