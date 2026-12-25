@@ -404,15 +404,15 @@ export const createEntity = async (data: {
 };
 
 /**
- * Reads one entity with its parents. Children are NOT loaded by default — a
- * chapter can have thousands of verses, and callers that list children page
- * through them with `fetchEntities` instead. `childIds` is always returned.
+ * Reads one entity. Its parents and children are returned as ids only
+ * (`parentIds`, `childIds`): a chapter can have thousands of verses, and
+ * whoever shows related entities loads the ones on screen with `findEntities`
+ * or `fetchEntities`.
  */
 export const readEntity = async (
   entityId: string,
   language: string,
   meaning?: string,
-  options: { withChildren?: boolean } = {},
 ) => {
   const session = await auth();
   if (!session) {
@@ -421,23 +421,6 @@ export const readEntity = async (
 
   const entity = await db.entity.findUnique({
     where: { id: entityId },
-    include: {
-      ...(options.withChildren
-        ? {
-            childrenRel: {
-              select: {
-                id: true,
-                type: true,
-                text: true,
-                imageThumbnail: true,
-              },
-            },
-          }
-        : {}),
-      parentsRel: {
-        select: { id: true, type: true, text: true, imageThumbnail: true },
-      },
-    },
   });
   if (!entity) return entity;
   // what was added last is most likely added again
@@ -450,6 +433,7 @@ export const readEntity = async (
     : null;
   return {
     ...mapDbToEntity(entity, language, meaning),
+    parentIds: entity.parents,
     childIds: entity.children,
     lastChildType: lastChild?.type,
   };

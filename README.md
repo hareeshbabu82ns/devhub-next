@@ -47,7 +47,13 @@ saving uses transactions. MongoDB Atlas is already a replica set.
 
    Its address is `mongodb://localhost:27017/devhub?directConnection=true`.
 
-3. Copy `.env.sample` to `.env` and fill it in. The [table below](#environment-variables) says what is needed.
+3. Copy `.env.sample` to `.env` and fill it in. The [table below](#environment-variables) says what is needed. Create the
+   data folder too, as the Panchangam fails without it:
+
+   ```sh
+   cp .env.sample .env
+   mkdir -p data
+   ```
 
 4. Create the collections and indexes, then start the app:
 
@@ -162,7 +168,6 @@ More guides: [Panchangam](docs/panchangam-architecture.md), [fonts](docs/indian-
 - Nobody can reset their own password from the sign-in page: *Forgot password?* offers a sign-in link by email instead,
   which needs Resend. An administrator can reset a password in **Admin → Users**.
 - Bhagavatam, Vedas and Upanishads in the Scraper are placeholders.
-- TODO: remove extra fetching of relation data from `readEntity`, as edit mode fetches relations by id.
 
 ## Maintainer notes
 

@@ -51,6 +51,8 @@ export type EntityWithRelations = Entity & {
   parentsCount: number;
   children?: EntityWithRelations[];
   childrenCount: number;
+  /** Ids of direct parents; only set by `readEntity`. */
+  parentIds?: string[];
   /** Ids of direct children; only set by `readEntity`. */
   childIds?: string[];
 };

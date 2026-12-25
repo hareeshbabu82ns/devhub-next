@@ -59,6 +59,7 @@ const Page = () => {
     // The form only sends the relation lists it means to change, so a missing
     // list must leave the existing links alone.
     const { parentIDs, childIDs, ...rest } = data;
+    const linkedParents = new Set(entity.parentIds);
     const keptParents = new Set(parentIDs?.map(({ id }) => id));
     const keptChildren = new Set(childIDs?.map(({ id }) => id));
 
@@ -67,10 +68,14 @@ const Page = () => {
       type: data.type!,
       parentsRel: parentIDs
         ? {
-            connect: parentIDs.map(({ id }) => ({ id })),
-            disconnect: (entity.parents ?? [])
-              .filter(({ id }) => !keptParents.has(id))
+            // only the added ones: linking to a parent that has since been
+            // deleted would fail the whole save
+            connect: parentIDs
+              .filter(({ id }) => !linkedParents.has(id))
               .map(({ id }) => ({ id })),
+            disconnect: (entity.parentIds ?? [])
+              .filter((id) => !keptParents.has(id))
+              .map((id) => ({ id })),
           }
         : undefined,
       childrenRel: childIDs
@@ -113,11 +118,7 @@ const entityToEntityForm = (entity: EntityWithRelations): EntityFormValues => ({
   audio: entity.audio,
   order: entity.order,
   notes: entity.notes || "",
-  parentIDs: entity.parents?.map((parent) => ({
-    id: parent.id,
-    type: parent.type,
-    imageThumbnail: parent.imageThumbnail,
-  })),
+  parentIDs: entity.parentIds?.map((id) => ({ id })),
   childIDs: entity.childIds?.map((id) => ({ id })),
 });
 

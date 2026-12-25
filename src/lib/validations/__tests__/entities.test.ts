@@ -158,6 +158,17 @@ describe("Entity Validation Schemas", () => {
       expect(() => EntityFormSchema.parse(dataWithRelations)).not.toThrow();
     });
 
+    it("should accept relations given by id alone, as the edit page does", () => {
+      const parsed = EntityFormSchema.parse({
+        ...validEntityData,
+        parentIDs: [{ id: "123" }],
+        childIDs: [{ id: "456" }],
+      });
+
+      expect(parsed.parentIDs).toEqual([{ id: "123" }]);
+      expect(parsed.childIDs).toEqual([{ id: "456" }]);
+    });
+
     it("should validate numeric order field", () => {
       const validOrderData = { ...validEntityData, order: 42 };
       expect(() => EntityFormSchema.parse(validOrderData)).not.toThrow();
