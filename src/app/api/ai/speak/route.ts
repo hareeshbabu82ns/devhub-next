@@ -13,7 +13,8 @@ const SpeakSchema = z.object({
   // voice and model on the speech server; unset uses its defaults
   voice: z
     .string()
-    .regex(/^[\w-]{1,64}$/)
+    // voices can be metres with diacritics: "anuṣṭubh"
+    .regex(/^[\p{L}\p{M}\p{N}_ .-]{1,64}$/u)
     .optional(),
   model: z
     .string()
@@ -52,7 +53,8 @@ export async function POST(request: NextRequest) {
   try {
     if (stream) {
       const audio = await streamLibrary(
-        text.replace(/\s+/g, " "),
+        // line breaks stay: they are the lines of a verse
+        text.replace(/[^\S\n]+/g, " "),
         options,
         request.signal,
       );

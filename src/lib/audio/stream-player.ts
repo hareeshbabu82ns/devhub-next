@@ -1,13 +1,27 @@
+import { SpeechPace } from "./speech-pace";
 import { NotWavError, WavStreamParser } from "./wav-stream";
 
 /** Enough to ride out a hiccup in the network, short enough to feel instant. */
 const LEAD_SECONDS = 0.12;
+
+export type PlayOptions = {
+  /** When the server was asked (performance.now); unset: just now */
+  askedAt?: number;
+  /** Length of the text, to know about how much audio is to come */
+  chars?: number;
+  /** What is known about this voice */
+  pace?: SpeechPace;
+  /** The first of this piece is being heard */
+  onHeard?: () => void;
+};
 
 type AudioSessionNavigator = Navigator & { audioSession?: { type: string } };
 
 /**
  * Plays audio while it downloads. Pieces handed to `play` one after another
  * join without a gap: each is scheduled at the end of what is already queued.
+ * A server slower than its own voice is given a head start, at the beginning
+ * and whenever the audio has run out all the same.
  * Anything that is not WAV (mp3...) is decoded once it has arrived whole.
  */
 export class StreamPlayer {
@@ -35,7 +49,16 @@ export class StreamPlayer {
   }
 
   /** Resolves when the response has been read and scheduled, not played. */
-  async play(response: Response, signal: AbortSignal): Promise<void> {
+  async play(
+    response: Response,
+    signal: AbortSignal,
+    {
+      askedAt = performance.now(),
+      chars = 0,
+      pace = new SpeechPace(),
+      onHeard,
+    }: PlayOptions = {},
+  ): Promise<void> {
     const context = this.ensureContext();
     await context.resume();
     if (!response.body) throw new Error("The voice server sent no audio");
@@ -45,6 +68,24 @@ export class StreamPlayer {
     const received: Uint8Array[] = [];
     let isWav: boolean | null = null;
     let scheduled = false;
+    let arrived = 0; // seconds of audio
+    // audio waiting for enough of it to be there
+    let held: AudioBuffer[] = [];
+    let heldSeconds = 0;
+    let dry = 0;
+    const release = () => {
+      for (const buffer of held) {
+        const at = this.schedule(buffer);
+        if (!scheduled && onHeard) {
+          const wait = Math.max(0, at - context.currentTime) * 1000;
+          setTimeout(() => !signal.aborted && onHeard(), wait);
+        }
+        scheduled = true;
+      }
+      held = [];
+      heldSeconds = 0;
+    };
+    const elapsed = () => (performance.now() - askedAt) / 1000;
     for (;;) {
       const { done, value } = await reader.read();
       if (signal.aborted) {
@@ -57,6 +98,7 @@ export class StreamPlayer {
       try {
         const chunks = parser.push(value);
         if (chunks.length === 0) continue;
+        if (scheduled && held.length === 0 && this.buffered === 0) dry++;
         isWav = true;
         received.length = 0;
         for (const { format, channels } of chunks) {
@@ -66,8 +108,22 @@ export class StreamPlayer {
             format.sampleRate,
           );
           channels.forEach((data, i) => buffer.copyToChannel(data, i));
-          this.schedule(buffer);
-          scheduled = true;
+          held.push(buffer);
+          heldSeconds += buffer.duration;
+          arrived += buffer.duration;
+        }
+        const queued = this.buffered;
+        const running = scheduled && queued > 0;
+        if (
+          running ||
+          pace.canStart(chars, {
+            elapsed: elapsed(),
+            received: arrived,
+            ahead: queued + heldSeconds,
+            dry,
+          })
+        ) {
+          release();
         }
       } catch (error) {
         // only the start of the response says what it is
@@ -79,13 +135,16 @@ export class StreamPlayer {
       const bytes = await new Blob(received as BlobPart[]).arrayBuffer();
       const buffer = await context.decodeAudioData(bytes);
       if (signal.aborted) return;
-      this.schedule(buffer);
-      scheduled = true;
+      held.push(buffer);
+      arrived = buffer.duration;
     }
+    pace.finished(chars, arrived, elapsed());
+    release();
     if (!scheduled) throw new Error("The voice server sent no audio");
   }
 
-  private schedule(buffer: AudioBuffer) {
+  /** Queues audio after what is there; returns when it will be heard. */
+  private schedule(buffer: AudioBuffer): number {
     const context = this.context!;
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -98,6 +157,7 @@ export class StreamPlayer {
       if (this.sources.size === 0) this.settle();
     };
     source.start(at);
+    return at;
   }
 
   /** Seconds of audio scheduled and not played yet. */

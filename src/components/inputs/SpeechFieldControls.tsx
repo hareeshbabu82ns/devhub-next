@@ -20,7 +20,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { useDictation } from "@/components/features/ai/use-dictation";
-import { useReadAloud } from "@/components/features/ai/use-read-aloud";
+import {
+  useReadAloud,
+  type ReadingOptions,
+} from "@/components/features/ai/use-read-aloud";
 import { useSpeechSettings } from "@/components/features/ai/use-speech-settings";
 import { speechLangForApp, speechSpeedLabel } from "@/lib/audio/speech-options";
 import { setFieldValue, type TextField } from "@/lib/dom/field-value";
@@ -78,10 +81,24 @@ export function useSpeakText() {
     settings,
     updateSettings,
     /** Call from a click: lets audio start and quiets the music player. */
-    say: (key: string, text: string, language?: string) => {
+    say: (
+      key: string,
+      text: string,
+      language?: string,
+      options: ReadingOptions = {},
+    ) => {
       reader.prime();
       if (player.isPlaying) player.pause();
-      return reader.speak(key, speakableText(text, language));
+      const { next } = options;
+      return reader.speak(key, speakableText(text, language), {
+        ...options,
+        next:
+          next &&
+          (() => {
+            const item = next();
+            return item && { ...item, text: speakableText(item.text, language) };
+          }),
+      });
     },
   };
 }

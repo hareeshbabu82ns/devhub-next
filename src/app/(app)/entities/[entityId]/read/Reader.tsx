@@ -312,11 +312,16 @@ export default function Reader({
   /** Reads on with the voice, verse after verse, until it is stopped. */
   const readFrom = useCallback(
     async (index: number) => {
-      for (let at = index; ; at++) {
+      let at = index;
+      const next = () => {
         const verse = loadedRef.current.find((v) => v.index === at);
-        if (!verse) return;
-        const text = readableText(verse.text, language);
-        if (!(await say(verse.id, text, language))) return;
+        if (!verse) return undefined;
+        at++;
+        return { key: verse.id, text: readableText(verse.text, language) };
+      };
+      const first = next();
+      if (first) {
+        await say(first.key, first.text, language, { verse: true, next });
       }
     },
     [language, say],
@@ -490,6 +495,7 @@ export default function Reader({
             settings={settings}
             onChange={updateSettings}
             language={language}
+            canChooseVoice={voice.servers.speak}
           />
           <Button
             variant="ghost"

@@ -26,6 +26,10 @@ export type SpeechSettings = {
   serverVoice: string;
   /** model on the speech server; "" uses the server's default */
   serverModel: string;
+  /** model for reading verses; "" reads them like everything else */
+  verseModel: string;
+  /** voice of `verseModel`; "" uses its default */
+  verseVoice: string;
   /** a browser voice; "" picks one per language */
   voiceURI: string;
   rate: number;
@@ -43,6 +47,8 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   outputEngine: "server",
   serverVoice: "",
   serverModel: "",
+  verseModel: "",
+  verseVoice: "",
   voiceURI: "",
   rate: 1,
   autoRead: false,

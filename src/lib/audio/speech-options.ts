@@ -67,6 +67,8 @@ export type SpeechOptions = SpeechVoicesByModel &
   SpeechLanguageCatalog & {
     models: SpeechModel[];
     defaultModel: string;
+    /** What reads aloud when no model is chosen, whatever the server prefers. */
+    readingModel: string;
     /** False when the server could not be reached and these are defaults. */
     live: boolean;
     /** Why the live lists are missing. */
@@ -374,6 +376,17 @@ export const toVerseSpeechText = (text: string) =>
     .map((line) => line.replace(/[#*_>`~|]/g, "").replace(/[ \t]+/g, " ").trim())
     .filter(Boolean)
     .join("\n");
+
+/** The same for reading a verse aloud at once: bars count as daṇḍas. */
+export const toSpokenVerse = (text: string) =>
+  toVerseSpeechText(text.replace(/\|\|/g, "॥").replace(/\|/g, "।"));
+
+/**
+ * The voice a newly chosen model starts with: the one that finds the right
+ * voice by itself (vagdhenu picks the metre), else "" for the server's own.
+ */
+export const defaultVoiceFor = (catalog: SpeechVoiceCatalog) =>
+  catalog.voices.some((v) => v.name === "auto") ? "auto" : "";
 
 /** The verse's text in a speech language, ready to edit; "" when it has none. */
 export function verseTextForSpeech(

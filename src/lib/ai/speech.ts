@@ -18,6 +18,7 @@ import {
   ttsModels,
   withAliasEntries,
 } from "@/lib/audio/speech-options";
+import { dropUnspokenParts } from "@/lib/speech-text";
 
 /**
  * The speech server: text to speech (verse audio, reading answers aloud) and
@@ -172,7 +173,7 @@ const errorDetail = async (response: Response) => {
 
 /**
  * Speaks text with the speech server (`POST /v1/audio/speech`).
- * The text is sent as given. The server answers with the audio itself or
+ * The text is sent as given, less verse numbers standing alone. The server answers with the audio itself or
  * with JSON carrying it in base64; both are accepted.
  */
 export async function synthesizeLibrary(
@@ -182,7 +183,7 @@ export async function synthesizeLibrary(
 ): Promise<{ audio: Buffer; contentType: string }> {
   const baseUrl = ttsBaseUrl();
   if (!baseUrl) throw new Error("No text-to-speech server is configured");
-  const input = text.trim();
+  const input = dropUnspokenParts(text.trim());
   if (!input) throw new Error("Nothing to read");
   const format = options.format ?? "wav";
   let response: Response;
@@ -247,7 +248,7 @@ export async function streamLibrary(
 ): Promise<{ body: BodyInit; contentType: string; streamed: boolean }> {
   const baseUrl = ttsBaseUrl();
   if (!baseUrl) throw new Error("No text-to-speech server is configured");
-  const input = text.trim();
+  const input = dropUnspokenParts(text.trim());
   if (!input) throw new Error("Nothing to read");
   let response: Response;
   try {
@@ -352,6 +353,7 @@ export async function loadSpeechOptions(): Promise<SpeechOptions> {
     defaultModel: modelList.some((m) => m.id === preferred)
       ? preferred
       : modelList[0].id,
+    readingModel: defaultSpeechModel(),
     voices: voiceCatalog?.voices ?? [],
     byModel: withAliasEntries(voiceCatalog?.byModel ?? {}, modelList),
     aliases:

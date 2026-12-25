@@ -18,6 +18,7 @@ import {
   appLangsForSpeech,
   asrModel,
   asrModels,
+  defaultVoiceFor,
   normalizeSpeechLanguages,
   normalizeSpeechModels,
   normalizeSpeechVoices,
@@ -31,6 +32,7 @@ import {
   speechSpeedLabel,
   speechStyleLabel,
   speechVoiceLabel,
+  toSpokenVerse,
   ttsModels,
   verseTextForSpeech,
   voiceCatalogFor,
@@ -264,6 +266,26 @@ describe("synthesizeLibrary", () => {
       stream: false,
       save: false,
     });
+  });
+
+  it("does not send a verse number standing on its own line", async () => {
+    const audio = () =>
+      new Response(new Uint8Array([1]), {
+        headers: { "Content-Type": "audio/wav" },
+      });
+    fetchMock.mockImplementation(async () => audio());
+    // the way a stored verse reaches the server: the bars are taken off first
+    const verse = verseTextForSpeech(
+      [{ language: "TEL", value: "శ్రీ రామ |\n|| 1-1 ||\nజయం ||" }],
+      "te",
+    );
+    expect(verse).toContain("\n1-1\n");
+    await synthesizeLibrary(verse);
+    await streamLibrary(verse);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(JSON.parse(init.body).input).toBe("శ్రీ రామ\nజయం");
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("takes model and voice defaults from the environment", async () => {
@@ -539,6 +561,7 @@ describe("the live server's payloads", () => {
       "tts-1",
     ]);
     expect(options.defaultModel).toBe("indic-speak-mlx");
+    expect(options.readingModel).toBe("indic-speak-mlx");
     // an alias has the voices of the model it stands for
     expect(options.byModel["tts-1"]).toBe(options.byModel["kokoro-82m"]);
   });
@@ -655,6 +678,22 @@ describe("voices and styles", () => {
     expect(
       pickVoiceForLanguage({ voices: [], aliases: { alloy: "Amit" } }, "te"),
     ).toBe("alloy");
+  });
+
+  it("starts a new model with its automatic voice when it has one", () => {
+    const catalog = (...names: string[]) => ({
+      voices: names.map((name) => ({ name })),
+      aliases: {},
+      styles: [],
+    });
+    expect(defaultVoiceFor(catalog("anuṣṭubh", "auto"))).toBe("auto");
+    expect(defaultVoiceFor(catalog("Amit", "Kavya"))).toBe("");
+  });
+
+  it("keeps the lines of a verse that is read aloud", () => {
+    expect(toSpokenVerse("శ్రీ రామ |  జయం\n|| 1-1 ||\n**జయం** ||")).toBe(
+      "శ్రీ రామ । జయం\n॥ 1-1 ॥\nజయం ॥",
+    );
   });
 
   it("makes styles and speeds readable", () => {

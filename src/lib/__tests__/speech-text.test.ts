@@ -1,4 +1,5 @@
 import {
+  dropUnspokenParts,
   nextSpokenPart,
   speechLangFor,
   splitForSpeech,
@@ -87,5 +88,34 @@ describe("nextSpokenPart", () => {
 
   it("does not read punctuation alone", () => {
     expect(nextSpokenPart("one", "one ।।", 3, true).text).toBe("");
+  });
+});
+
+describe("dropUnspokenParts", () => {
+  const a = "धर्मक्षेत्रे कुरुक्षेत्रे";
+  const b = "मामकाः पाण्डवाश्चैव";
+
+  it.each([
+    ["a number line between lines", `${a} ।\n१\n${b} ॥`, `${a} ।\n${b} ॥`],
+    ["a dotted number line", `${a}\n1-1\n${b}`, `${a}\n${b}`],
+    ["a number first", `१.१\n${a} ।`, `${a} ।`],
+    ["a number between single dandas", `${a} । ${b} । १ ।`, `${a} । ${b} ।`],
+    ["a number after the verse", `${a} ॥ १ ॥`, `${a} ॥`],
+    ["marks and invisible characters", `${a}\n---\n\u200c\n${b}`, `${a}\n${b}`],
+    ["a Telugu number", "ధర్మక్షేత్రే\n౧\nమామకాః", "ధర్మక్షేత్రే\nమామకాః"],
+  ])("leaves out %s", (_name, text, expected) => {
+    expect(dropUnspokenParts(text)).toBe(expected);
+  });
+
+  it("keeps everything that can be read", () => {
+    for (const text of [
+      `${a} ।\n${b} ॥`,
+      `ॐ\n${a}`,
+      `${a} १०८ ${b}`,
+      "Total\n42",
+      "१०८",
+    ]) {
+      expect(dropUnspokenParts(text)).toBe(text);
+    }
   });
 });

@@ -123,3 +123,25 @@ export function nextSpokenPart(
   // punctuation alone is not worth a request
   return { text: /[\p{L}\p{N}]/u.test(text) ? text : "", spoken: from + end };
 }
+
+const INDIC_LETTER = /[\u0900-\u0963\u0966-\u0DFF]/;
+
+/** Whether any of the text is in an Indian script. */
+export const hasIndicScript = (text: string) => INDIC_LETTER.test(text);
+
+/**
+ * Leaves out the parts of a verse that have nothing to pronounce: a line, or a
+ * part between daṇḍas, that is only a verse number ("१", "1-1") or marks. They
+ * should not be recited, and the chanting voice (vagdhenu) fails on them.
+ * Text in other scripts, and text that is nothing but a number, stays as it is.
+ */
+export function dropUnspokenParts(text: string): string {
+  if (!hasIndicScript(text) && !/[।॥|]/.test(text)) return text;
+  // part, separator, part, separator, …
+  const pieces = text.split(/([\n।॥|]+)/);
+  let kept = "";
+  for (let i = 0; i < pieces.length; i += 2) {
+    if (/\p{L}/u.test(pieces[i])) kept += pieces[i] + (pieces[i + 1] ?? "");
+  }
+  return kept.trim() || text;
+}

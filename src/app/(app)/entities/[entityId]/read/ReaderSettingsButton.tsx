@@ -1,6 +1,7 @@
 "use client";
 
 import { ALargeSmall } from "lucide-react";
+import VerseVoiceFields from "@/components/features/ai/VerseVoiceFields";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
@@ -37,16 +38,19 @@ const KEYS = [
   ["−", "Smaller text"],
 ];
 
-/** How the text looks and what is shown with it. */
+/** How the text looks, what is shown with it and who reads it aloud. */
 export default function ReaderSettingsButton({
   settings,
   onChange,
   language,
+  canChooseVoice,
 }: {
   settings: ReaderSettings;
   onChange: (patch: Partial<ReaderSettings>) => void;
   /** The script the verses are shown in, which is no second script */
   language: string;
+  /** There is a speech server to choose a voice from */
+  canChooseVoice: boolean;
 }) {
   const toggles = [
     ["meaning", "Meaning"],
@@ -60,8 +64,8 @@ export default function ReaderSettingsButton({
         <Button
           variant="ghost"
           size="icon"
-          title="Text and display"
-          aria-label="Text and display"
+          title="Text, display and voice"
+          aria-label="Text, display and voice"
         >
           <ALargeSmall className="size-5" />
         </Button>
@@ -142,6 +146,18 @@ export default function ReaderSettingsButton({
             />
           </div>
         ))}
+        {canChooseVoice && (
+          <section className="flex flex-col gap-3 border-t pt-3">
+            <div>
+              <h3 className="font-semibold">Reading voice</h3>
+              <p className="text-xs text-muted-foreground">
+                For verses without a recording. Also your default in the
+                settings.
+              </p>
+            </div>
+            <VerseVoiceFields />
+          </section>
+        )}
         <ul className="hidden flex-col gap-1.5 border-t pt-3 text-muted-foreground md:flex">
           {KEYS.map(([key, label]) => (
             <li key={key} className="flex items-center justify-between">

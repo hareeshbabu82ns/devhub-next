@@ -22,6 +22,7 @@ import { useLanguageAtomValue } from "@/hooks/use-config";
 import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
 import type { AudioJobInfo, AudioJobStatus } from "@/lib/audio/audio-job";
 import { pickSpeechLanguage } from "@/lib/audio/speech-options";
+import { paceOf } from "@/lib/audio/speech-pace";
 import { StreamPlayer } from "@/lib/audio/stream-player";
 import { verseTextForVoice } from "@/lib/reader";
 import { splitForSpeech } from "@/lib/speech-text";
@@ -409,13 +410,15 @@ function VoicePreview({
     const controller = new AbortController();
     abort.current = controller;
     setPlaying(true);
+    // the opening is enough to judge a voice by
+    const opening = splitForSpeech(text)[0];
+    const askedAt = performance.now();
     try {
       const response = await fetch("/api/ai/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // the opening is enough to judge a voice by
-          text: splitForSpeech(text)[0],
+          text: opening,
           voice: choice.voice,
           model: choice.model,
           style: choice.style || undefined,
@@ -428,7 +431,11 @@ function VoicePreview({
         const body = await response.json().catch(() => null);
         throw new Error(body?.error ?? "The preview failed");
       }
-      await speaker.play(response, controller.signal);
+      await speaker.play(response, controller.signal, {
+        askedAt,
+        chars: opening.length,
+        pace: paceOf(`${choice.model} ${choice.voice} ${choice.speed}`),
+      });
       await speaker.drained();
     } catch (error) {
       if (!controller.signal.aborted) {
