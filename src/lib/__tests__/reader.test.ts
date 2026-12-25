@@ -1,4 +1,5 @@
 import {
+  groupByPart,
   nextReaderPage,
   previousReaderPage,
   READER_PAGE_SIZE,
@@ -6,6 +7,7 @@ import {
   readableText,
   sectionOffsets,
   textInScript,
+  verseParts,
   verseTextForVoice,
   type ReaderPageRef,
 } from "../reader";
@@ -84,5 +86,68 @@ describe("verseTextForVoice", () => {
   it("has nothing for an English voice, or a verse without text", () => {
     expect(verseTextForVoice(verse, "en")).toBe("");
     expect(verseTextForVoice([], "te")).toBe("");
+  });
+});
+
+describe("verseParts", () => {
+  it("puts the number and the speaker apart", () => {
+    expect(
+      verseParts("धृतराष्ट्र उवाच |\nधर्मक्षेत्रे कुरुक्षेत्रे |\nकिमकुर्वत सञ्जय || 1-1 ||"),
+    ).toEqual({
+      speaker: "धृतराष्ट्र उवाच",
+      text: "धर्मक्षेत्रे कुरुक्षेत्रे\u00a0|\nकिमकुर्वत सञ्जय\u00a0||",
+      number: "1.1",
+    });
+  });
+
+  it.each([
+    ["तत् सत् ॥ १.१२ ॥", "तत् सत् ॥", "1.12"],
+    ["తత్ సత్ ॥ ౧౨ ॥", "తత్ సత్ ॥", "12"],
+    ["tat sat || 2 - 47 ||", "tat sat ||", "2.47"],
+    ["tat sat |3|", "tat sat |", "3"],
+    ["tat sat ||", "tat sat ||", ""],
+    ["108 names", "108 names", ""],
+    // a number that is part of the text
+    ["he wrote | in 1947", "he wrote | in 1947", ""],
+  ])("finds the number of %s", (verse, text, number) => {
+    expect(verseParts(verse)).toEqual({
+      speaker: "",
+      // marks stay on the line of the word before them
+      text: text.replace(/ (?=[|॥])/g, "\u00a0"),
+      number,
+    });
+  });
+
+  it.each([
+    "श्रीभगवानुवाच ।",
+    "अर्जुन उवाच",
+    "ऋषय ऊचुः ||",
+    "శ్రీభగవానువాచ |",
+    "arjuna uvāca |",
+    "arjuna uvAcha |",
+  ])("knows %s as a speaker, also alone", (line) => {
+    const name = line.replace(/[\s|।]+$/, "");
+    expect(verseParts(`${line}\nab cd ||`)).toEqual({ speaker: name, text: "ab cd\u00a0||", number: "" });
+    expect(verseParts(line)).toEqual({ speaker: name, text: "", number: "" });
+  });
+
+  it("leaves a verse whole in which someone speaks", () => {
+    const verse = "सेनयोरुभयोर्मध्ये स्थितं वचनमिदम् उवाच |\nउवाच पार्थ ||";
+    expect(verseParts(verse)).toEqual({
+      speaker: "",
+      text: verse.replace(/ \|/g, "\u00a0|"),
+      number: "",
+    });
+  });
+});
+
+describe("groupByPart", () => {
+  it("keeps neighbouring chapters of one part together", () => {
+    expect(groupByPart(["Bāla", "Bāla", "Ayodhyā", "Bāla"])).toEqual([
+      { label: "Bāla", from: 0, to: 1 },
+      { label: "Ayodhyā", from: 2, to: 2 },
+      { label: "Bāla", from: 3, to: 3 },
+    ]);
+    expect(groupByPart([])).toEqual([]);
   });
 });

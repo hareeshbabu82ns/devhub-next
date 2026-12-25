@@ -1,8 +1,8 @@
 "use server";
 
 /**
- * Viśvarūpa packs (Scraper → Viśvarūpa packs): list the Tradition Packs of
- * the local clone, plan an import (dry run, files only) and, by hand, run
+ * Viśvarūpa packs (Scraper → Viśvarūpa packs): load the data files, list the
+ * Tradition Packs in them, plan an import (dry run, files only) and, by hand, run
  * it. Writing needs an administrator; planning only a signed-in user.
  * The big packs (Mahābhārata, Vedas) are quicker from the CLI:
  * `pnpm visvarupa import <pack> --write`.
@@ -10,7 +10,8 @@
 
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { hasVisvarupaData, visvarupaDir, visvarupaRevision } from "@/lib/visvarupa/reader";
+import { hasVisvarupaData, visvarupaRevision } from "@/lib/visvarupa/reader";
+import { dataFilesState, installDataFromGitHub, type DataFilesState } from "@/lib/visvarupa/data-files";
 import { defaultOptions, planImport, summarizeAll, summarizePack, type ImportOptions, type ImportPlan, type PackSummary } from "@/lib/visvarupa/plan";
 import type { ImportResult } from "@/lib/visvarupa/importer";
 
@@ -35,7 +36,7 @@ const Options = z.object({
 async function guard(admin: boolean): Promise<string | null> {
   const session = await auth();
   if (!session?.user) return "Please sign in";
-  if (admin && session.user.role !== "ADMIN") return "Only administrators can import packs";
+  if (admin && session.user.role !== "ADMIN") return "Only administrators can do this";
   return null;
 }
 
@@ -61,7 +62,7 @@ export type PackState = {
 
 export type VvOverview = {
   available: boolean;
-  dir: string;
+  files: DataFilesState;
   revision: string | null;
   packs: (PackSummary & { defaults: ImportOptions; state: PackState | null })[];
   isAdmin: boolean;
@@ -95,12 +96,20 @@ export async function getVisvarupaOverview(): Promise<VvResponse<VvOverview>> {
     }
     return {
       available,
-      dir: visvarupaDir(),
+      files: dataFilesState(),
       revision: available ? visvarupaRevision() : null,
       packs: packs.map((p) => ({ ...p, defaults: defaultOptions(p), state: states.get(p.slug) ?? null })),
       isAdmin: session?.user?.role === "ADMIN",
       dbError,
     };
+  });
+}
+
+/** Fetches the newest data files from GitHub, for a server without git. */
+export async function downloadVisvarupaData(): Promise<VvResponse<{ packs: number; revision: string }>> {
+  return run(true, async () => {
+    const { packs, revision } = await installDataFromGitHub();
+    return { packs, revision };
   });
 }
 

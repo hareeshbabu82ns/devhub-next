@@ -16,6 +16,7 @@ import { BaseHeader } from "./components/base-header";
 import { Icons } from "../utils/icons";
 import { cn } from "@/lib/utils";
 import { useSidebarMinimized } from "@/hooks/use-config";
+import { APP_VERSION } from "@/config/version";
 import { useSession } from "next-auth/react";
 import { Orbit, Sparkles, Telescope } from "lucide-react";
 import type { NavItemProps } from "./components/nav-main";
@@ -159,6 +160,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border/50 mt-auto py-2">
         <NavUser />
+        {/* also in the narrow sidebar: tells which release is running */}
+        <p
+          className="truncate text-center font-mono text-[11px] leading-none text-muted-foreground"
+          title={`DevHub ${APP_VERSION}`}
+        >
+          <span className="group-data-[collapsible=icon]:hidden">DevHub </span>
+          {APP_VERSION}
+        </p>
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

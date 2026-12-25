@@ -111,3 +111,61 @@ export const readableMeaning = (texts: LanguageText[], language: string) =>
   valueIn(texts, language) ||
   valueIn(texts, "ENG") ||
   (texts.find((t) => t.value.trim())?.value.trim() ?? "");
+
+/* ---------- how a verse is set on the page ---------- */
+
+const DIGITS = "0-9०-९౦-౯";
+const DANDA = "(?:\\|\\|?|।।|[।॥])";
+/** "|| 1-12 ||" or "॥ १२ ॥" at the end, keeping the mark before it */
+const NUMBER_AT_END = new RegExp(
+  `(${DANDA})\\s*([${DIGITS}]+(?:\\s?[.:\\-–]\\s?[${DIGITS}]+)*)\\s*${DANDA}\\s*$`,
+);
+/** "arjuna uvāca", also joined as in "bhagavānuvāca" */
+const SPEAKER =
+  /(?:[उु]वाच|[ऊू]चुः|[ఉు]వాచ|[ఊూ]చుః|uvāca|ūcuḥ|uvAcha|uvaacha|Uchu[Hh]|uvAca|UcuH)$/;
+
+const westernDigits = (text: string) =>
+  text.replace(/[०-९౦-౯]/g, (d) => String((d.charCodeAt(0) % 16) - 6));
+
+export type VerseParts = {
+  /** "Arjuna said" on a line of its own, "" when there is none */
+  speaker: string;
+  text: string;
+  /** The number written at the end of the verse, as "1.12", or "" */
+  number: string;
+};
+
+/**
+ * Takes a verse apart so that each part can have its place on the page: the
+ * number goes to the margin and the speaker above the verse.
+ */
+export function verseParts(verse: string): VerseParts {
+  let number = "";
+  const text = verse
+    .trim()
+    .replace(NUMBER_AT_END, (_, danda: string, written: string) => {
+      number = westernDigits(written).replace(/\s?[.:\-–]\s?/g, ".");
+      return danda;
+    })
+    // a mark never starts a line of its own on a narrow screen
+    .replace(/ +(?=[|।॥])/g, "\u00a0");
+  const [first, ...rest] = text.split("\n");
+  const speaker = first.replace(/[\s|।॥,.:]+$/, "");
+  return speaker.split(/\s+/).length <= 3 && SPEAKER.test(speaker)
+    ? { speaker, text: rest.join("\n").trim(), number }
+    : { speaker: "", text, number };
+}
+
+/** Chapters that follow each other in the same part of a book. */
+export type ReaderGroup = { label: string; from: number; to: number };
+
+/** `labels` name the part each chapter is in, in reading order. */
+export function groupByPart(labels: string[]): ReaderGroup[] {
+  const groups: ReaderGroup[] = [];
+  labels.forEach((label, i) => {
+    const last = groups[groups.length - 1];
+    if (last?.label === label) last.to = i;
+    else groups.push({ label, from: i, to: i });
+  });
+  return groups;
+}

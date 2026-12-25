@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { auth } from "@/lib/auth";
 import { canonOverview } from "@/lib/visvarupa/canon";
+import { dataFilesState } from "@/lib/visvarupa/data-files";
 import { CanonArt } from "@/components/features/canon/CanonArt";
+import CanonDataPanel from "@/components/features/canon/CanonDataPanel";
 import { Atlas } from "@/components/features/canon/Atlas";
 import { Eyebrow, KindDot, OrnamentRule, entityHref } from "@/components/features/canon/bits";
 
@@ -11,13 +14,13 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 
 export default async function CanonHome() {
   const o = await canonOverview();
+  const isAdmin = (await auth())?.user?.role === "ADMIN";
   if (!o.available) {
     return (
       <div className="cn-panel mx-auto max-w-xl p-8 text-center">
-        <h1 className="cn-display text-4xl">The Canon</h1>
-        <p className="cn-muted mt-3">
-          No Viśvarūpa clone at <span className="cn-mono">data/visvarupa</span>. Run <span className="cn-mono">pnpm visvarupa sync</span> once.
-        </p>
+        <Eyebrow>Viśvarūpa · विश्वरूप</Eyebrow>
+        <h1 className="cn-display mb-3 mt-2 text-4xl">The Canon</h1>
+        <CanonDataPanel state={dataFilesState()} isAdmin={isAdmin} />
       </div>
     );
   }
@@ -122,6 +125,12 @@ export default async function CanonHome() {
           )}
         </div>
       </section>
+
+      {isAdmin && (
+        <section className="mt-12">
+          <CanonDataPanel state={dataFilesState()} isAdmin />
+        </section>
+      )}
     </div>
   );
 }

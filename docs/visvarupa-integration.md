@@ -9,7 +9,7 @@ This app uses it in two ways, and **nothing is imported until you choose a pack 
 
 | | What | Where |
 | --- | --- | --- |
-| **Canon view** | Read-only browsing of the packs straight from the clone: bookplate shelf, cross-text atlas, verse reader with relations, entity pages, karma chains. | `/universe/canon` (sidebar → Canon) |
+| **Canon view** | Read-only browsing of the packs straight from their files: bookplate shelf, cross-text atlas, verse reader with relations, entity pages, karma chains. | `/universe/canon` (sidebar → Canon) |
 | **Pack importer** | Pick a pack, choose stages, kinds, predicates and confidence, look at the dry-run plan, then import it into the library's own graph (Entities, RagConcepts, RagChunk mentions, RagRelations). | Scraper → *Viśvarūpa packs*, or `pnpm visvarupa` |
 
 Licences: the graph (`packs/`, `bridges/`) is **CC BY 4.0**; every page that shows it carries the attribution. Source
@@ -25,8 +25,20 @@ pnpm visvarupa list          # the nine packs: size, own text or already in Sans
 pnpm db:push                 # once, before the first import: new fields + VisvarupaPacks / VisvarupaLoci
 ```
 
-Docker images exclude `data/`, so the Canon view and the importer need the clone mounted on servers
-(`VISVARUPA_DATA_DIR`). Without it, both pages say so and offer `pnpm visvarupa sync`.
+### On a server, without git
+
+Docker images exclude `data/` and have no git. An administrator loads the files from the app instead, on **Canon** or
+Scraper → *Viśvarūpa packs*:
+
+- **Load the texts** (later **Update from GitHub**): the server fetches GitHub's ZIP over HTTPS, about 22 MB.
+- **Upload a ZIP**: for a server that cannot reach GitHub. Takes
+  [GitHub's ZIP](https://github.com/HimanshuMohanty-Git24/visvarupa/archive/HEAD.zip) or one made with **Save a copy**
+  on another DevHub. A proxy in front of the app must allow uploads of that size.
+
+Only `packs/`, `bridges/` and the licence files are kept (92 MB), in `<DATA_FOLDER>/visvarupa`, so `DATA_FOLDER` must be
+on a volume to outlive a deployment. The old files stay in use until the new ones are complete and checked. The commit
+they are from is kept in `devhub-source.json`. A git clone is never touched this way. Code: `src/lib/visvarupa/data-files.ts`,
+`src/app/api/visvarupa/files/route.ts`.
 
 ## How a pack is laid out
 

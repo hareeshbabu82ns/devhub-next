@@ -1,8 +1,8 @@
 /**
- * Reads Tradition Packs from a local clone of the Viśvarūpa repository
- * (`data/visvarupa`, or VISVARUPA_DATA_DIR). Node only.
- *
- *   git clone https://github.com/HimanshuMohanty-Git24/visvarupa.git data/visvarupa
+ * Reads Tradition Packs from the data files of the Viśvarūpa repository in
+ * `<DATA_FOLDER>/visvarupa` (or VISVARUPA_DATA_DIR): a git clone on a
+ * developer's machine, or files the app loaded itself (data-files.ts) on a
+ * server. Node only.
  *
  * Nothing here writes anywhere: the importer (importer.ts) and the Canon view
  * (canon.ts) both build on these readers.
@@ -11,6 +11,7 @@ import { createReadStream, existsSync, readdirSync, readFileSync, statSync } fro
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { execFileSync } from "node:child_process";
+import config from "@/config";
 import type {
   VvAliasEntity,
   VvEdge,
@@ -31,14 +32,31 @@ export const VISVARUPA_REPO = "https://github.com/HimanshuMohanty-Git24/visvarup
 export const VISVARUPA_SITE = "https://visvarupa.vercel.app";
 
 export const visvarupaDir = () =>
-  path.resolve(process.env.VISVARUPA_DATA_DIR || path.join(process.cwd(), "data", "visvarupa"));
+  path.resolve(process.env.VISVARUPA_DATA_DIR || path.join(config.dataFolder, "visvarupa"));
 
 export const packsDir = () => path.join(visvarupaDir(), "packs");
 
 export const hasVisvarupaData = () => existsSync(packsDir());
 
-/** The clone's git commit, when it is a checkout. */
+/** Written next to files the app loaded itself. */
+export const DATA_INFO_FILE = "devhub-source.json";
+
+export type DataInfo = {
+  /** The repository's git commit, or a hash of the ZIP when it names none */
+  revision: string;
+  source: "github" | "upload";
+  installedAt: string;
+};
+
+export const isVisvarupaClone = () => existsSync(path.join(visvarupaDir(), ".git"));
+
+export const readDataInfo = () =>
+  readJson<DataInfo>(path.join(visvarupaDir(), DATA_INFO_FILE));
+
+/** The git commit the data is from. */
 export function visvarupaRevision(): string | null {
+  // asked anywhere else, git answers for the repository around the folder
+  if (!isVisvarupaClone()) return readDataInfo()?.revision ?? null;
   try {
     return execFileSync("git", ["-C", visvarupaDir(), "rev-parse", "HEAD"], {
       encoding: "utf8",

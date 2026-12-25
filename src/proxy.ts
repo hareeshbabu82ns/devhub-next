@@ -59,12 +59,12 @@ export default auth((req) => {
 export const config = {
   // Upload routes are left out on purpose: the proxy buffers request bodies
   // and caps them at 10 MB, which would truncate large uploads. Those routes
-  // (/api/upload, /api/dictionary/upload, /api/dictionary/restore) check the
-  // session themselves.
+  // (/api/upload, /api/dictionary/upload, /api/dictionary/restore,
+  // /api/visvarupa/files) check the session themselves.
   matcher: [
-    "/((?!api/upload$|api/dictionary/upload$|api/dictionary/restore$|.*\\..*|_next).*)",
+    "/((?!api/upload$|api/dictionary/upload$|api/dictionary/restore$|api/visvarupa/files$|.*\\..*|_next).*)",
     "/",
-    "/api/((?!upload$|dictionary/upload$|dictionary/restore$).*)",
+    "/api/((?!upload$|dictionary/upload$|dictionary/restore$|visvarupa/files$).*)",
     "/trpc(.*)",
   ],
 };

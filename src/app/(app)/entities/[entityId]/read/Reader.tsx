@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,37 +8,26 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAudioPlayerContext } from "react-use-audio-player";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import {
   ArrowLeft,
-  ExternalLink,
   ListTree,
   Maximize2,
   Minimize2,
-  Pause,
-  Play,
-  Square,
-  Volume2,
+  PanelLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { useSpeakText } from "@/components/inputs/SpeechFieldControls";
 import { useCurrentTrack, usePlayEntity } from "@/hooks/use-audio-queue";
@@ -53,52 +41,33 @@ import {
   saveReaderPosition,
   useReaderSettings,
 } from "@/hooks/use-reader-settings";
-import { LANGUAGE_FONT_FAMILY, QUERY_STALE_TIME_LONG } from "@/lib/constants";
-import type {
-  ReaderOutline,
-  ReaderSection,
-  ReaderVerse,
-} from "@/lib/db/reader";
+import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
+import type { ReaderOutline } from "@/lib/db/reader";
 import { entityTypeLabel } from "@/lib/entity-types";
 import {
+  groupByPart,
   nextReaderPage,
   previousReaderPage,
   READER_PAGE_SIZE,
-  readableMeaning,
   readableText,
   readerPageAt,
   sectionOffsets,
-  textInScript,
+  type ReaderGroup,
   type ReaderPageRef,
 } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 import { fetchReaderVerses } from "./actions";
+import ReaderContents from "./ReaderContents";
+import ReaderDock from "./ReaderDock";
 import ReaderSettingsButton from "./ReaderSettingsButton";
+import { bookTitle, chapterTitle, partTitle } from "./titles";
+import VerseRow, { type LoadedVerse } from "./VerseRow";
 
 /** Above this, only the chapter is queued: a queue holds 5000 recordings. */
 const MAX_QUEUED_VERSES = 4000;
 
 /** Pixels from the top; verses are scrolled to just above it (scroll-mt-32). */
 const READING_LINE = 140;
-
-const fontOf = (language: string) =>
-  LANGUAGE_FONT_FAMILY[language as keyof typeof LANGUAGE_FONT_FAMILY] ?? "";
-
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-
-const sectionTitle = (
-  outline: ReaderOutline,
-  section: ReaderSection,
-  language: string,
-) =>
-  section.titles.map((t) => oneLine(readableText(t, language))).join(" › ") ||
-  oneLine(readableText(outline.title, language));
-
-type LoadedVerse = ReaderVerse & {
-  /** Position among all verses */
-  index: number;
-  section: number;
-};
 
 export default function Reader({
   outline,
@@ -116,6 +85,10 @@ export default function Reader({
   const [settings, updateSettings] = useReaderSettings();
   const { sections, total } = outline;
   const offsets = useMemo(() => sectionOffsets(sections), [sections]);
+  const groups = useMemo(
+    () => groupByPart(sections.map((section) => partTitle(section, language))),
+    [sections, language],
+  );
 
   // where the text was opened; jumping elsewhere starts a new list there
   const [start, setStart] = useState(initialIndex);
@@ -211,6 +184,7 @@ export default function Reader({
     settings.width,
     settings.secondScript,
     settings.meaning,
+    settings.contents,
     language,
   ].join();
   const lastLayout = useRef(layout);
@@ -437,60 +411,106 @@ export default function Reader({
   /* ---------- page ---------- */
 
   const currentSection = readerPageAt(sections, current).section;
-  const title = oneLine(readableText(outline.title, language));
-  const listening = !!speakingKey || player.isPlaying;
+  const title = bookTitle(outline, language);
   const many = sections.length > 1;
+  const beside = many && settings.contents && !focused;
+
+  const [drawer, setDrawer] = useState(false);
+  const contents = (className?: string) => (
+    <ReaderContents
+      outline={outline}
+      groups={groups}
+      language={language}
+      current={currentSection}
+      onPick={(section) => {
+        setDrawer(false);
+        goTo(offsets[section]);
+      }}
+      className={className}
+    />
+  );
 
   return (
     <div className="flex w-full min-w-0 flex-col">
-      <div
+      <header
         className={cn(
-          "sticky z-10 -mx-2 border-b bg-background/90 px-2 backdrop-blur-md sm:-mx-3 sm:px-3 md:-mx-4 md:px-4",
+          "sticky z-10 -mx-2 grid h-12 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 border-b bg-background/90 px-2 backdrop-blur-md sm:-mx-3 sm:px-3 md:-mx-4 md:px-4",
           focused ? "top-0" : "top-14",
         )}
       >
-        <div className="flex h-12 items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
             title="Back"
             aria-label="Back"
-            onClick={() => router.back()}
+            onClick={() =>
+              window.history.length > 1
+                ? router.back()
+                : router.push(`/entities/${outline.id}`)
+            }
           >
             <ArrowLeft className="size-4" />
           </Button>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base leading-tight">{title}</h1>
-            <p className="truncate text-xs text-muted-foreground">
-              {many &&
-                `${sectionTitle(outline, sections[currentSection], language)} · `}
-              <span className="tabular-nums">
-                {current - offsets[currentSection] + 1} of{" "}
-                {sections[currentSection].count}
-              </span>
-            </p>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            title={listening ? "Pause (P)" : "Listen from here (P)"}
-            aria-label={listening ? "Pause" : "Listen from here"}
-            onClick={toggleListening}
-          >
-            {listening ? (
-              <Pause className="size-4" />
-            ) : (
-              <Play className="size-4" />
-            )}
-          </Button>
           {many && (
-            <ChapterPicker
-              outline={outline}
-              language={language}
-              current={currentSection}
-              onPick={(section) => goTo(offsets[section])}
-            />
+            <>
+              {/* beside the text where there is room for both */}
+              {!focused && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="hidden @5xl/main-content:inline-flex"
+                  title={beside ? "Hide the contents" : "Show the contents"}
+                  aria-label="Contents"
+                  aria-pressed={beside}
+                  onClick={() => updateSettings({ contents: !settings.contents })}
+                >
+                  <PanelLeft className="size-4" />
+                </Button>
+              )}
+              <Sheet open={drawer} onOpenChange={setDrawer}>
+                <SheetTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={cn(!focused && "@5xl/main-content:hidden")}
+                    title="Contents"
+                    aria-label="Open the contents"
+                  >
+                    <ListTree className="size-4" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="left" className="flex flex-col gap-4 p-4">
+                  <SheetHeader className="pr-6 text-left">
+                    <SheetTitle className="font-display">{title}</SheetTitle>
+                    <SheetDescription>
+                      {sections.length} chapters, {total} verses
+                    </SheetDescription>
+                  </SheetHeader>
+                  {contents("flex-1")}
+                </SheetContent>
+              </Sheet>
+            </>
           )}
+        </div>
+        <div className="min-w-0 text-center">
+          <h1
+            className={cn(
+              "truncate",
+              many
+                ? "font-sans text-xs text-muted-foreground"
+                : "text-lg leading-tight",
+            )}
+          >
+            {title}
+          </h1>
+          {many && (
+            <p className="truncate font-display text-base font-medium lining-nums leading-tight">
+              {chapterTitle(outline, sections[currentSection], language)}
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-1">
           <ReaderSettingsButton
             settings={settings}
             onChange={updateSettings}
@@ -500,8 +520,8 @@ export default function Reader({
           <Button
             variant="ghost"
             size="icon"
-            title={focused ? "Leave focus mode (F)" : "Focus mode (F)"}
-            aria-label={focused ? "Leave focus mode" : "Focus mode"}
+            title={focused ? "Leave focus mode (F)" : "Only the text (F)"}
+            aria-label="Focus mode"
             aria-pressed={focused}
             onClick={toggleFocus}
           >
@@ -525,71 +545,114 @@ export default function Reader({
             style={{ width: `${((current + 1) / total) * 100}%` }}
           />
         </div>
-      </div>
+      </header>
 
       <div
-        ref={listRef}
         className={cn(
-          "mx-auto w-full pb-[40vh] [overflow-anchor:none]",
-          READER_WIDTHS[settings.width].className,
+          "grid flex-1",
+          beside &&
+            "@5xl/main-content:grid-cols-[17rem_minmax(0,1fr)] @5xl/main-content:gap-8",
         )}
       >
-        {hasPreviousPage && (
-          <div className="flex flex-wrap items-center justify-center gap-2 py-4">
-            <Button
-              variant="outline"
-              disabled={isFetchingPreviousPage}
-              onClick={loadEarlier}
-            >
-              {isFetchingPreviousPage && <Spinner className="size-4" />}
-              Show earlier verses
-            </Button>
-            {resumed && start === initialIndex && (
-              <Button variant="ghost" onClick={() => goTo(0)}>
-                Start from the beginning
-              </Button>
-            )}
-          </div>
+        {beside && (
+          <aside className="sticky top-[6.5rem] hidden h-[calc(100dvh-6.5rem)] self-start border-r pr-3 pt-4 @5xl/main-content:block">
+            {contents("h-full")}
+          </aside>
         )}
-        {loaded.map((verse) => (
-          <div key={`${verse.section}-${verse.id}`}>
-            {verse.number === 1 && many && (
-              <h2 className="pb-2 pt-10 text-center text-2xl">
-                {sectionTitle(outline, sections[verse.section], language)}
-              </h2>
+        <div className="@container/reader min-w-0">
+          <div
+            ref={listRef}
+            className={cn(
+              "mx-auto w-full pb-[40vh] [overflow-anchor:none]",
+              READER_WIDTHS[settings.width].className,
             )}
-            <VerseRow
-              verse={verse}
-              href={`/entities/${sections[verse.section].id}/child/${verse.id}`}
-              language={language}
-              secondScript={settings.secondScript}
-              meaningLanguage={settings.meaning ? meaningLanguage : null}
-              size={settings.size}
-              spacing={settings.spacing}
-              centered={settings.centered}
-              state={
-                heardId === verse.id
-                  ? "heard"
-                  : verse.index === current
-                    ? "current"
-                    : "idle"
-              }
-              canSpeak={voice.supported}
-              onToggle={toggleVerse}
-            />
+          >
+            {hasPreviousPage && (
+              <div className="flex flex-wrap items-center justify-center gap-2 py-6">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isFetchingPreviousPage}
+                  onClick={loadEarlier}
+                >
+                  {isFetchingPreviousPage && <Spinner className="size-4" />}
+                  Show earlier verses
+                </Button>
+                {resumed && start === initialIndex && (
+                  <Button variant="ghost" size="sm" onClick={() => goTo(0)}>
+                    Start from the beginning
+                  </Button>
+                )}
+              </div>
+            )}
+            {loaded.map((verse) => (
+              <div
+                key={`${verse.section}-${verse.id}`}
+                data-index={verse.index}
+                className="scroll-mt-32"
+              >
+                {verse.number === 1 && (
+                  <ChapterOpening
+                    outline={outline}
+                    groups={groups}
+                    index={verse.section}
+                    language={language}
+                  />
+                )}
+                <VerseRow
+                  verse={verse}
+                  href={`/entities/${sections[verse.section].id}/child/${verse.id}`}
+                  language={language}
+                  secondScript={settings.secondScript}
+                  meaningLanguage={settings.meaning ? meaningLanguage : null}
+                  size={settings.size}
+                  spacing={settings.spacing}
+                  centered={settings.centered}
+                  state={
+                    heardId === verse.id
+                      ? "heard"
+                      : verse.index === current
+                        ? "current"
+                        : "idle"
+                  }
+                  canSpeak={voice.supported}
+                  onToggle={toggleVerse}
+                />
+              </div>
+            ))}
+            <div
+              ref={endRef}
+              className="flex justify-center py-12 text-sm text-muted-foreground"
+            >
+              {verses.isError ? (
+                <Button variant="outline" onClick={() => void fetchNextPage()}>
+                  Could not load more. Try again
+                </Button>
+              ) : verses.isLoading || isFetchingNextPage ? (
+                <Spinner className="size-5" />
+              ) : hasNextPage ? null : (
+                <div className="flex w-full flex-col items-center gap-4">
+                  <Ornament />
+                  End of this {entityTypeLabel(outline.type).toLowerCase()}
+                </div>
+              )}
+            </div>
           </div>
-        ))}
-        <div ref={endRef} className="flex justify-center py-10 text-sm text-muted-foreground">
-          {verses.isError ? (
-            <Button variant="outline" onClick={() => void fetchNextPage()}>
-              Could not load more. Try again
-            </Button>
-          ) : verses.isLoading || isFetchingNextPage ? (
-            <Spinner className="size-5" />
-          ) : hasNextPage ? null : (
-            <span>
-              End of this {entityTypeLabel(outline.type).toLowerCase()}
-            </span>
+          {hasVerses && (
+            <ReaderDock
+              listening={!!speakingKey || player.isPlaying}
+              onListen={toggleListening}
+              onStep={(by) => goTo(current + by)}
+              verse={current - offsets[currentSection] + 1}
+              count={sections[currentSection].count}
+              onGoTo={(verse) =>
+                goTo(
+                  offsets[currentSection] +
+                    Math.min(verse, sections[currentSection].count) -
+                    1,
+                )
+              }
+            />
           )}
         </div>
       </div>
@@ -597,189 +660,47 @@ export default function Reader({
   );
 }
 
-function ChapterPicker({
+const Ornament = () => (
+  <div
+    aria-hidden
+    className="flex w-full max-w-xs items-center gap-3 text-xs text-primary"
+  >
+    <span className="rule-gilt flex-1" />✦<span className="rule-gilt flex-1" />
+  </div>
+);
+
+/** The page a chapter begins with. */
+function ChapterOpening({
   outline,
+  groups,
+  index,
   language,
-  current,
-  onPick,
 }: {
   outline: ReaderOutline;
+  groups: ReaderGroup[];
+  index: number;
   language: string;
-  current: number;
-  onPick: (section: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const section = outline.sections[index];
+  const group = groups.find(({ from, to }) => index >= from && index <= to);
+  const label = entityTypeLabel(section.type);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          title="Go to a chapter"
-          aria-label="Go to a chapter"
-        >
-          <ListTree className="size-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
-        <Command defaultValue={String(current)}>
-          <CommandInput placeholder="Go to…" />
-          <CommandList>
-            <CommandEmpty>Nothing found</CommandEmpty>
-            {outline.sections.map((section, i) => (
-              <CommandItem
-                key={section.id}
-                value={String(i)}
-                // found by its title in any script
-                keywords={section.titles.flat().map((t) => t.value)}
-                onSelect={() => {
-                  setOpen(false);
-                  onPick(i);
-                }}
-              >
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate",
-                    i === current && "font-semibold text-primary",
-                  )}
-                >
-                  {sectionTitle(outline, section, language)}
-                </span>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {section.count}
-                </span>
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <header className="flex flex-col items-center px-4 pb-6 pt-12 text-center @2xl/reader:pb-8 @2xl/reader:pt-16">
+      <p className="text-eyebrow">
+        {group && group.to > group.from
+          ? `${label} ${index - group.from + 1} of ${group.to - group.from + 1}`
+          : label}
+      </p>
+      {group?.label && (
+        <p className="pt-3 text-muted-foreground">{group.label}</p>
+      )}
+      <h2 className="text-balance break-words pt-2 text-3xl lining-nums leading-tight @2xl/reader:text-5xl">
+        {chapterTitle(outline, section, language)}
+      </h2>
+      <p className="pb-6 pt-3 text-sm text-muted-foreground">
+        {section.count} {section.count === 1 ? "verse" : "verses"}
+      </p>
+      <Ornament />
+    </header>
   );
 }
-
-const VerseRow = memo(function VerseRow({
-  verse,
-  href,
-  language,
-  secondScript,
-  meaningLanguage,
-  size,
-  spacing,
-  centered,
-  state,
-  canSpeak,
-  onToggle,
-}: {
-  verse: LoadedVerse;
-  href: string;
-  language: string;
-  secondScript: string;
-  /** null hides the meaning */
-  meaningLanguage: string | null;
-  size: number;
-  spacing: number;
-  centered: boolean;
-  state: "heard" | "current" | "idle";
-  canSpeak: boolean;
-  onToggle: (verse: LoadedVerse) => void;
-}) {
-  const text = useMemo(
-    () => readableText(verse.text, language),
-    [verse.text, language],
-  );
-  const second = useMemo(
-    () =>
-      secondScript && secondScript !== language
-        ? textInScript(verse.text, secondScript)
-        : null,
-    [verse.text, secondScript, language],
-  );
-  const meaning = meaningLanguage
-    ? readableMeaning(verse.meaning, meaningLanguage)
-    : "";
-  const heard = state === "heard";
-
-  return (
-    <article
-      data-index={verse.index}
-      aria-current={heard || state === "current" ? "true" : undefined}
-      className={cn(
-        "group flex scroll-mt-32 gap-2 border-l-2 border-transparent py-5 pl-2 pr-1 transition-colors sm:gap-4 sm:pl-4",
-        state === "current" && "border-border",
-        heard && "border-primary bg-primary/5",
-      )}
-    >
-      <div className="flex w-9 shrink-0 flex-col items-center gap-1 text-muted-foreground">
-        <span className="text-sm tabular-nums">{verse.number}</span>
-        {(verse.audio || canSpeak) && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn("size-8", heard && "text-primary")}
-            title={
-              heard
-                ? "Stop"
-                : verse.audio
-                  ? "Play from here"
-                  : "Read aloud from here"
-            }
-            aria-label={
-              heard ? "Stop" : `Listen from verse ${verse.number}`
-            }
-            onClick={() => onToggle(verse)}
-          >
-            {heard ? (
-              <Square className="size-3.5 fill-current" />
-            ) : verse.audio ? (
-              <Play className="size-4" />
-            ) : (
-              <Volume2 className="size-4" />
-            )}
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-          title="Open this verse"
-          aria-label={`Open verse ${verse.number}`}
-          asChild
-        >
-          <Link href={href}>
-            <ExternalLink className="size-3.5" />
-          </Link>
-        </Button>
-      </div>
-      <div className={cn("min-w-0 flex-1", centered && "text-center")}>
-        <p
-          className={cn("whitespace-pre-line break-words", fontOf(language))}
-          style={{ fontSize: size, lineHeight: spacing }}
-        >
-          {text}
-        </p>
-        {second && (
-          <p
-            className={cn(
-              "whitespace-pre-line break-words pt-2 text-muted-foreground",
-              fontOf(secondScript),
-            )}
-            style={{ fontSize: Math.round(size * 0.8), lineHeight: spacing }}
-          >
-            {second}
-          </p>
-        )}
-        {meaning && (
-          <div
-            className="markdown-content break-words pt-3 text-left text-muted-foreground"
-            style={{
-              fontSize: Math.max(14, Math.round(size * 0.7)),
-              lineHeight: Math.max(1.5, spacing - 0.25),
-            }}
-          >
-            <Markdown remarkPlugins={[remarkGfm]}>{meaning}</Markdown>
-          </div>
-        )}
-      </div>
-    </article>
-  );
-});

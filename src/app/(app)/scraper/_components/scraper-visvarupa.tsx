@@ -1,7 +1,7 @@
 /**
  * Viśvarūpa packs (Scraper → Viśvarūpa packs)
  *
- * Every Tradition Pack in data/visvarupa is listed with what it holds. Pick
+ * Every Tradition Pack in the data files is listed with what it holds. Pick
  * one, choose what to bring in (stages, kinds, predicates, confidence), look
  * at the plan (a dry run that reads only files), then import it by hand.
  * Graph data is CC BY 4.0 (Viśvarūpa); texts keep their own licences.
@@ -37,6 +37,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { ENTITY_TYPES_DDLB } from "@/lib/constants";
+import CanonDataPanel from "@/components/features/canon/CanonDataPanel";
 import EntitySearchDlgTrigger from "@/app/(app)/entities/_components/EntitySearchDlgTrigger";
 import { FAMILY_LABEL, VV_KIND_LABEL, predInfo, type PredFamily } from "@/lib/visvarupa/ontology";
 import type { ImportOptions, ImportPlan } from "@/lib/visvarupa/plan";
@@ -66,6 +67,8 @@ export function ScraperVisvarupa() {
   const [slug, setSlug] = useState<string | null>(null);
   const pack = overview.data?.packs.find((p) => p.slug === slug) ?? overview.data?.packs[0] ?? null;
 
+  const reload = () => qc.invalidateQueries({ queryKey: ["visvarupa-overview"] });
+
   if (overview.isLoading) return <Skeleton className="h-96 w-full" />;
   if (overview.error) {
     return (
@@ -79,14 +82,10 @@ export function ScraperVisvarupa() {
   const data = overview.data!;
   if (!data.available) {
     return (
-      <Alert>
-        <Telescope className="size-4" />
-        <AlertTitle>No Viśvarūpa clone</AlertTitle>
-        <AlertDescription>
-          <p>Nothing at {data.dir}. Clone it once (it is gitignored):</p>
-          <pre className="mt-2 rounded bg-muted p-2 text-xs">pnpm visvarupa sync</pre>
-        </AlertDescription>
-      </Alert>
+      <div className="mx-auto w-full max-w-xl rounded-md border p-8 text-center">
+        <h2 className="mb-3 text-2xl">Viśvarūpa Tradition Packs</h2>
+        <CanonDataPanel state={data.files} isAdmin={data.isAdmin} onChanged={reload} />
+      </div>
     );
   }
 
@@ -100,7 +99,6 @@ export function ScraperVisvarupa() {
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="font-mono">{data.revision?.slice(0, 8) ?? "no git"}</span>
           <Button asChild size="sm" variant="outline">
             <Link href="/universe/canon">
               <Telescope className="mr-1 size-4" /> Open the Canon
@@ -108,6 +106,7 @@ export function ScraperVisvarupa() {
           </Button>
         </div>
       </div>
+      {data.isAdmin && <CanonDataPanel state={data.files} isAdmin onChanged={reload} />}
       {data.dbError && (
         <Alert>
           <TriangleAlertIcon className="size-4" />
@@ -147,7 +146,7 @@ export function ScraperVisvarupa() {
             Graph data © Viśvarūpa contributors, CC BY 4.0. Source texts keep their own licences (shown per pack).
           </p>
         </div>
-        {pack && <PackPanel key={pack.slug} pack={pack} isAdmin={data.isAdmin} onDone={() => qc.invalidateQueries({ queryKey: ["visvarupa-overview"] })} />}
+        {pack && <PackPanel key={pack.slug} pack={pack} isAdmin={data.isAdmin} onDone={reload} />}
       </div>
     </div>
   );

@@ -65,7 +65,7 @@ export function Attribution() {
       <a className="underline decoration-dotted" href="https://github.com/HimanshuMohanty-Git24/visvarupa" target="_blank" rel="noreferrer">
         Viśvarūpa
       </a>{" "}
-      (CC BY 4.0), read from the local clone in <span className="cn-mono">data/visvarupa</span>. Source texts and translations keep
+      (CC BY 4.0). Source texts and translations keep
       their own licences, listed on each text&apos;s page. Mahābhārata verses are shown from this library&apos;s Sanskrit Sahitya data
       where the numbering has been checked.
     </p>

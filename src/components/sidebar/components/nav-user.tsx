@@ -29,13 +29,12 @@ import {
 import { useSession } from "next-auth/react";
 import { avatarAltName } from "@/lib/utils";
 import { useRouter } from "next/navigation";
-import { useAppVersion } from "@/hooks/use-app-version";
+import { APP_VERSION } from "@/config/version";
 
 export function NavUser() {
   const { isMobile } = useSidebar();
   const router = useRouter();
   const session = useSession();
-  const { version, isLoading } = useAppVersion();
 
   return (
     <SidebarMenu>
@@ -102,7 +101,7 @@ export function NavUser() {
               <DropdownMenuItem className="min-h-10 touch-manipulation">
                 <Sparkles className="mr-2 h-4 w-4 shrink-0" />
                 <span className="truncate">
-                  {isLoading ? "Loading version..." : `Version: ${version}`}
+                  Version: {APP_VERSION}
                 </span>
               </DropdownMenuItem>
             </DropdownMenuGroup>

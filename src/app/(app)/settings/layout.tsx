@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { APP_VERSION } from "@/config/version";
 import { cn } from "@/lib/utils";
 
 const SettingsPage = ({
@@ -21,8 +22,11 @@ const SettingsPage = ({
 
   return (
     <main className="flex min-h-[calc(100vh_-_theme(spacing.20))] flex-1 flex-col gap-4 md:gap-8 ">
-      <div className="mx-auto grid w-full max-w-6xl gap-2">
+      <div className="mx-auto flex w-full max-w-6xl items-baseline justify-between gap-2">
         <h1 className="text-3xl font-semibold">Settings</h1>
+        <p className="font-mono text-xs text-muted-foreground">
+          DevHub {APP_VERSION}
+        </p>
       </div>
       <div className="mx-auto grid w-full max-w-6xl items-start gap-6 md:grid-cols-[180px_1fr] lg:grid-cols-[250px_1fr]">
         <nav className="grid gap-1 text-sm text-muted-foreground p-1">

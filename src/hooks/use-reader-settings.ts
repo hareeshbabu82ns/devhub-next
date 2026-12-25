@@ -2,8 +2,8 @@ import { useAtom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
 export const READER_WIDTHS = {
-  narrow: { label: "Narrow", className: "max-w-2xl" },
-  medium: { label: "Medium", className: "max-w-4xl" },
+  narrow: { label: "Narrow", className: "max-w-xl" },
+  medium: { label: "Medium", className: "max-w-3xl" },
   full: { label: "Full", className: "max-w-none" },
 } as const;
 
@@ -19,6 +19,8 @@ export type ReaderSettings = {
   meaning: boolean;
   /** Scroll along with what is playing */
   follow: boolean;
+  /** The list of chapters beside the text, where there is room */
+  contents: boolean;
 };
 
 export const READER_SIZE = { min: 16, max: 44, step: 2 };
@@ -31,6 +33,7 @@ const DEFAULTS: ReaderSettings = {
   secondScript: "",
   meaning: true,
   follow: true,
+  contents: true,
 };
 
 const readerSettingsAtom = atomWithStorage<Partial<ReaderSettings>>(

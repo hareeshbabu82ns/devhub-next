@@ -3,7 +3,7 @@
  * Viśvarūpa Tradition Packs from the command line: the same steps as
  * Scraper → Viśvarūpa packs. Nothing is written without --write.
  *
- *   pnpm visvarupa sync                         clone or update data/visvarupa
+ *   pnpm visvarupa sync                         clone or update data/visvarupa (without git: download it)
  *   pnpm visvarupa list                         every pack: size, licence, Sahitya overlap
  *   pnpm visvarupa plan <pack> [filters]        dry run: what an import would write
  *   pnpm visvarupa import <pack> --write [filters] [--parent=<entityId>]
@@ -25,7 +25,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { defaultOptions, planImport, summarizeAll, summarizePack, type ImportOptions, type ImportPlan } from "../plan";
-import { VISVARUPA_REPO, visvarupaDir } from "../reader";
+import { isVisvarupaClone, VISVARUPA_REPO, visvarupaDir } from "../reader";
 import type { VvStatus } from "../types";
 
 const args = process.argv.slice(2);
@@ -89,8 +89,14 @@ async function main() {
   switch (command) {
     case "sync": {
       const dir = visvarupaDir();
-      if (existsSync(dir)) execFileSync("git", ["-C", dir, "pull", "--ff-only"], { stdio: "inherit" });
-      else execFileSync("git", ["clone", "--depth=1", `${VISVARUPA_REPO}.git`, dir], { stdio: "inherit" });
+      if (isVisvarupaClone()) execFileSync("git", ["-C", dir, "pull", "--ff-only"], { stdio: "inherit" });
+      else if (!existsSync(dir)) execFileSync("git", ["clone", "--depth=1", `${VISVARUPA_REPO}.git`, dir], { stdio: "inherit" });
+      else {
+        // files the app loaded itself (Canon page, or a server's data folder)
+        const { installDataFromGitHub } = await import("../data-files");
+        const { packs, revision } = await installDataFromGitHub();
+        console.log(`${packs} packs from ${revision.slice(0, 8)} in ${dir}`);
+      }
       return;
     }
     case "list": {

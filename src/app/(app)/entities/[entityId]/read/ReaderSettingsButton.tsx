@@ -1,6 +1,7 @@
 "use client";
 
 import { ALargeSmall } from "lucide-react";
+import LanguageSelector from "@/components/blocks/language-selector";
 import VerseVoiceFields from "@/components/features/ai/VerseVoiceFields";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -24,18 +25,22 @@ import {
   READER_WIDTHS,
   type ReaderSettings,
 } from "@/hooks/use-reader-settings";
-import { LANGUAGES_DDLB } from "@/lib/constants";
+import {
+  LANGUAGE_MEANING_SELECT_KEY,
+  LANGUAGE_SELECT_KEY,
+  LANGUAGES_DDLB,
+} from "@/lib/constants";
 
 const NONE = "none";
 
 const KEYS = [
-  ["J", "Next verse"],
-  ["K", "Previous verse"],
-  ["P", "Listen or pause"],
+  ["J", "Next"],
+  ["K", "Previous"],
+  ["P", "Listen"],
   ["M", "Meaning"],
-  ["F", "Focus mode"],
-  ["+", "Larger text"],
-  ["−", "Smaller text"],
+  ["+", "Larger"],
+  ["−", "Smaller"],
+  ["F", "Focus"],
 ];
 
 /** How the text looks, what is shown with it and who reads it aloud. */
@@ -52,11 +57,15 @@ export default function ReaderSettingsButton({
   /** There is a speech server to choose a voice from */
   canChooseVoice: boolean;
 }) {
-  const toggles = [
-    ["meaning", "Meaning"],
-    ["centered", "Center the verses"],
-    ["follow", "Scroll with the audio"],
-  ] as const;
+  const toggle = (key: "meaning" | "centered" | "follow", label: string) => (
+    <Row label={label} htmlFor={`reader-${key}`}>
+      <Switch
+        id={`reader-${key}`}
+        checked={settings[key]}
+        onCheckedChange={(on) => onChange({ [key]: on })}
+      />
+    </Row>
+  );
 
   return (
     <Popover>
@@ -64,44 +73,75 @@ export default function ReaderSettingsButton({
         <Button
           variant="ghost"
           size="icon"
-          title="Text, display and voice"
-          aria-label="Text, display and voice"
+          title="Text, page and voice"
+          aria-label="Text, page and voice"
         >
           <ALargeSmall className="size-5" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="flex max-h-[75dvh] w-72 flex-col gap-4 overflow-y-auto text-sm"
+        className="max-h-[75dvh] w-80 divide-y overflow-y-auto p-0 text-sm"
       >
-        <div className="flex flex-col gap-2">
-          <div className="flex justify-between">
-            <Label>Text size</Label>
-            <span className="tabular-nums text-muted-foreground">
-              {settings.size}
-            </span>
-          </div>
-          <Slider
-            aria-label="Text size"
-            {...READER_SIZE}
-            value={[settings.size]}
-            onValueChange={([size]) => onChange({ size })}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label>Line spacing</Label>
-          <Slider
-            aria-label="Line spacing"
-            min={1.4}
-            max={2.8}
-            step={0.1}
-            value={[settings.spacing]}
-            onValueChange={([spacing]) => onChange({ spacing })}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label>Width</Label>
-          <div className="grid grid-cols-3 gap-1">
+        <Section title="Text">
+          <Row label="Script">
+            <LanguageSelector storageKey={LANGUAGE_SELECT_KEY} />
+          </Row>
+          <Row label="Second script" htmlFor="reader-second-script">
+            <Select
+              value={settings.secondScript || NONE}
+              onValueChange={(v) =>
+                onChange({ secondScript: v === NONE ? "" : v })
+              }
+            >
+              <SelectTrigger id="reader-second-script" className="w-30">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>None</SelectItem>
+                {LANGUAGES_DDLB.filter((l) => l.value !== language).map((l) => (
+                  <SelectItem key={l.value} value={l.value}>
+                    {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Row>
+          <Row label="Size">
+            <Slider
+              aria-label="Text size"
+              className="w-30"
+              {...READER_SIZE}
+              value={[settings.size]}
+              onValueChange={([size]) => onChange({ size })}
+            />
+          </Row>
+          <Row label="Line spacing">
+            <Slider
+              aria-label="Line spacing"
+              className="w-30"
+              min={1.4}
+              max={2.8}
+              step={0.1}
+              value={[settings.spacing]}
+              onValueChange={([spacing]) => onChange({ spacing })}
+            />
+          </Row>
+        </Section>
+
+        <Section title="Page">
+          {toggle("meaning", "Meaning")}
+          {settings.meaning && (
+            <Row label="Meaning in">
+              <LanguageSelector storageKey={LANGUAGE_MEANING_SELECT_KEY} />
+            </Row>
+          )}
+          {toggle("centered", "Center the verses")}
+          <div
+            role="group"
+            aria-label="Width"
+            className="grid grid-cols-3 gap-1"
+          >
             {Object.entries(READER_WIDTHS).map(([width, { label }]) => (
               <Button
                 key={width}
@@ -116,56 +156,60 @@ export default function ReaderSettingsButton({
               </Button>
             ))}
           </div>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="reader-second-script">Second script</Label>
-          <Select
-            value={settings.secondScript || NONE}
-            onValueChange={(v) => onChange({ secondScript: v === NONE ? "" : v })}
-          >
-            <SelectTrigger id="reader-second-script">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>None</SelectItem>
-              {LANGUAGES_DDLB.filter((l) => l.value !== language).map((l) => (
-                <SelectItem key={l.value} value={l.value}>
-                  {l.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {toggles.map(([key, label]) => (
-          <div key={key} className="flex items-center justify-between gap-2">
-            <Label htmlFor={`reader-${key}`}>{label}</Label>
-            <Switch
-              id={`reader-${key}`}
-              checked={settings[key]}
-              onCheckedChange={(on) => onChange({ [key]: on })}
-            />
-          </div>
-        ))}
-        {canChooseVoice && (
-          <section className="flex flex-col gap-3 border-t pt-3">
-            <div>
-              <h3 className="font-semibold">Reading voice</h3>
+        </Section>
+
+        <Section title="Listening">
+          {toggle("follow", "Scroll with the audio")}
+          {canChooseVoice && (
+            <>
               <p className="text-xs text-muted-foreground">
-                For verses without a recording. Also your default in the
-                settings.
+                The voice for verses without a recording. Also your default in
+                the settings.
               </p>
-            </div>
-            <VerseVoiceFields />
-          </section>
-        )}
-        <ul className="hidden flex-col gap-1.5 border-t pt-3 text-muted-foreground md:flex">
-          {KEYS.map(([key, label]) => (
-            <li key={key} className="flex items-center justify-between">
-              {label} <Kbd>{key}</Kbd>
-            </li>
-          ))}
-        </ul>
+              <VerseVoiceFields />
+            </>
+          )}
+        </Section>
+
+        <section className="hidden p-4 md:block">
+          <h3 className="text-eyebrow pb-3">Keys</h3>
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs text-muted-foreground">
+            {KEYS.map(([key, label]) => (
+              <li key={key} className="flex items-center justify-between">
+                {label} <Kbd>{key}</Kbd>
+              </li>
+            ))}
+          </ul>
+        </section>
       </PopoverContent>
     </Popover>
   );
 }
+
+const Section = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) => (
+  <section className="flex flex-col gap-3 p-4">
+    <h3 className="text-eyebrow">{title}</h3>
+    {children}
+  </section>
+);
+
+const Row = ({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  children: React.ReactNode;
+}) => (
+  <div className="flex min-h-9 items-center justify-between gap-3">
+    <Label htmlFor={htmlFor}>{label}</Label>
+    {children}
+  </div>
+);
