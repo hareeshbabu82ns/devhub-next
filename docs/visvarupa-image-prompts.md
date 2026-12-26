@@ -8,8 +8,10 @@ uses it in place of the drawn SVG engraving (`src/components/features/canon/Cano
 Machine-readable copy: [visvarupa-image-prompts.json](visvarupa-image-prompts.json), with `assets[]` holding
 `file`, `aspect`, `size`, `prompt` and `midjourney`, plus the shared `style`, `negative` and `midjourney_no`.
 
-For 69 Hindu gods, and for a prompt that redraws a picture of your own in this style, see
-[Image prompts for the gods](visvarupa-god-image-prompts.md).
+For 69 Hindu gods, and for a prompt that redraws a picture of your own, there are two styles:
+[colourful](visvarupa-god-image-prompts.md), and [gold accent](visvarupa-god-image-prompts-gold-accent.md), which matches this set.
+Symbols and sacred objects, such as Om, tridents, palm-leaf manuscripts and sages, come without and with a background, in the same
+two styles: [colourful](visvarupa-symbol-image-prompts.md) and [gold accent](visvarupa-symbol-image-prompts-gold-accent.md).
 
 ## The style
 
@@ -345,7 +347,9 @@ A lamp burning low in a palace window at night, two shadows close together on a 
 ## Figure medallions (1:1)
 
 The entity page looks for `figures/<last part of the node id>.webp`: `mbh:person/bhishma` reads `bhishma.webp`.
-Other figures follow the same pattern; the subject line is all that changes.
+Other figures follow the same pattern; the subject line is all that changes. These medallions are plain gold and go with
+the [gold accent](visvarupa-god-image-prompts-gold-accent.md) gods. The [colourful](visvarupa-god-image-prompts.md) set has its
+own versions of the ten gods here, under the same file names.
 
 ### `/assets/canon/figures/krishna.webp`
 
