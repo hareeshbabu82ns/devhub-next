@@ -1,81 +1,75 @@
 "use client";
 
+import { useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Plus, RefreshCw, Upload } from "lucide-react";
+import MoreMenu from "@/components/blocks/MoreMenu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
+import { ENTITY_TYPES_CHILDREN } from "@/lib/constants";
+import {
+  ENTITY_TYPE_CODES,
+  entityChildTypes,
+  entityTypeLabel,
+} from "@/lib/entity-types";
 import { Entity, EntityTypeEnum } from "@/lib/types";
 import EntitySearchTiles from "./_components/EntitySearchTiles";
-import { ENTITY_TYPES_CHILDREN } from "@/lib/constants";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Icons } from "@/components/utils/icons";
-import { toast } from "sonner";
-import { describeEntityImport, handleEntityFileUpload } from "./utils";
+import EntityUploadInput from "./_components/EntityUploadInput";
+
+/** As the sidebar calls them; other types go by their own name. */
+const TITLES: Partial<Record<EntityTypeEnum, string>> = {
+  GOD: "Gods",
+  AUTHOR: "Authors",
+};
+
+/** Without a type: everything that can be opened, but not single verses. */
+const CONTAINERS = ENTITY_TYPE_CODES.filter(
+  (code) => entityChildTypes(code).length > 0,
+);
 
 const Page = () => {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const type = searchParams.get("type") as EntityTypeEnum;
-  const types = [type] as EntityTypeEnum[];
+  const invalidateEntities = useInvalidateEntities();
+  const upload = useRef<HTMLInputElement>(null);
+  const type = searchParams.get("type") as EntityTypeEnum | null;
 
-  // const onTileClicked = (tile: Entity) => console.log(tile);
   const onTileClicked = (tile: Entity) =>
     ENTITY_TYPES_CHILDREN[tile.type]?.length > 0 &&
     router.push(`/entities/${tile.id}`);
 
-  const onTileClickedAction =
-    type && ENTITY_TYPES_CHILDREN[type].every((t) => t === "SLOKAM")
-      ? undefined
-      : onTileClicked;
-
-  const onEditClicked = (tile: Entity) =>
-    router.push(`/entities/${tile.id}/edit`);
-
-  const actionButtons = (
-    <>
-      {/* <EntityBulkCreatorTrigger /> */}
-      <Button
-        size="icon"
-        type="button"
-        variant="ghost"
-        className="h-8 w-8 hover:bg-muted"
-        title="Upload Entity"
-        onClick={() => document?.getElementById("upload-entity-file")?.click()}
-      >
-        <Icons.upload className="size-4" />
-      </Button>
-      <input
-        id="upload-entity-file"
-        type="file"
-        accept="application/zip,.zip,application/json,.json"
-        style={{ display: "none" }}
-        onChange={async (e) => {
-          toast.promise(handleEntityFileUpload(e), {
-            success: describeEntityImport,
-            error: (err) =>
-              err instanceof Error ? err.message : "Entity upload failed.",
-            loading: "Uploading...",
-          });
-        }}
-      />
-      <Button
-        size="icon"
-        type="button"
-        variant="ghost"
-        className="h-8 w-8 hover:bg-muted"
-        title="Create Entity"
-        onClick={() => router.push(`/entities/new?type=${type}`)}
-      >
-        <Icons.add className="size-4" />
-      </Button>
-    </>
-  );
-
   return (
     <EntitySearchTiles
       key={`entity-tiles-${type}`}
-      forTypes={types}
+      forTypes={type ? [type] : CONTAINERS}
       mode="browse"
-      onTileClicked={onTileClickedAction}
-      onEditClicked={onEditClicked}
-      actionButtons={actionButtons}
+      onTileClicked={onTileClicked}
+      onEditClicked={(tile) => router.push(`/entities/${tile.id}/edit`)}
+      toolbar={
+        <h1 className="truncate pl-1 text-2xl">
+          {type ? (TITLES[type] ?? entityTypeLabel(type)) : "All content"}
+        </h1>
+      }
+      actions={
+        <>
+          <MoreMenu label="Actions for this list" className="-mr-2">
+            <DropdownMenuItem
+              onClick={() =>
+                router.push(`/entities/new${type ? `?type=${type}` : ""}`)
+              }
+            >
+              <Plus /> Create new…
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => upload.current?.click()}>
+              <Upload /> Upload…
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void invalidateEntities()}>
+              <RefreshCw /> Refresh
+            </DropdownMenuItem>
+          </MoreMenu>
+          <EntityUploadInput ref={upload} />
+        </>
+      }
     />
   );
 };

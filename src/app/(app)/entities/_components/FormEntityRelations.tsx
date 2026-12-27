@@ -1,4 +1,5 @@
-import { ArtTile } from "@/components/blocks/image-tiles";
+import { cn } from "@/lib/utils";
+import { ART_GRID, ArtTile } from "@/components/blocks/image-tiles";
 import { FormField } from "@/components/ui/form";
 import { Entity, EntityTypeEnum } from "@/lib/types";
 import { useState } from "react";
@@ -155,7 +156,7 @@ const FormEntityRelations = <T extends FieldValues>({
                 )}
               </div>
             </div>
-            <div className="grid max-w-[26rem] sm:max-w-[52.5rem] grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 mx-auto gap-6 lg:gap-y-8 xl:gap-x-8 lg:max-w-7xl mt-4 overflow-y-auto w-full p-1">
+            <div className={cn(ART_GRID, "mt-4 w-full p-1")}>
               {tiles.map((tile: TileModel, i) => {
                 if (tile.type === "SLOKAM")
                   return (

@@ -6,6 +6,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ExternalLink, Play, Square, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import type { ReaderVerse } from "@/lib/db/reader";
 import {
   readableMeaning,
@@ -40,6 +41,7 @@ const VerseRow = memo(function VerseRow({
   spacing,
   centered,
   state,
+  preparing,
   canSpeak,
   onToggle,
 }: {
@@ -53,6 +55,8 @@ const VerseRow = memo(function VerseRow({
   spacing: number;
   centered: boolean;
   state: "heard" | "current" | "idle";
+  /** About to be heard: its audio is loading or being recorded */
+  preparing: boolean;
   canSpeak: boolean;
   onToggle: (verse: LoadedVerse) => void;
 }) {
@@ -111,7 +115,9 @@ const VerseRow = memo(function VerseRow({
             aria-label={heard ? "Stop" : `Listen from verse ${number}`}
             onClick={() => onToggle(verse)}
           >
-            {heard ? (
+            {preparing ? (
+              <Spinner className="size-4" />
+            ) : heard ? (
               <Square className="size-3.5 fill-current" />
             ) : verse.audio ? (
               <Play className="size-4" />

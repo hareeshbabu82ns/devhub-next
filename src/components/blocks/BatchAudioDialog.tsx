@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAudioPlayerContext } from "react-use-audio-player";
 import { AudioLines, Loader2, Play, Square } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { useSpeechServers } from "@/components/inputs/SpeechFieldControls";
+import { usePlayback } from "@/hooks/use-audio-queue";
 import { useLanguageAtomValue } from "@/hooks/use-config";
 import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
 import type { AudioJobInfo, AudioJobStatus } from "@/lib/audio/audio-job";
@@ -81,24 +81,27 @@ const outcome = (job: AudioJobInfo) => {
   return `Failed ${when}: ${job.error ?? "unknown error"} (${counts}.)`;
 };
 
-interface BatchAudioTriggerProps {
+interface BatchAudioDialogProps {
   /** The book or chapter whose verses are recorded */
   scopeId: string;
   scopeLabel?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 /**
- * Button and dialog that record a whole book or chapter in the background.
- * The dialog can be closed while it runs: the button keeps showing how far
- * it is, and the page refreshes when it ends.
+ * Records a whole book or chapter in the background. The dialog can be closed
+ * while it runs: a button then shows how far it is, and the page refreshes
+ * when it ends.
  */
-export default function BatchAudioTrigger({
+export default function BatchAudioDialog({
   scopeId,
   scopeLabel,
-}: BatchAudioTriggerProps) {
+  open,
+  onOpenChange,
+}: BatchAudioDialogProps) {
   const queryClient = useQueryClient();
   const invalidateEntities = useInvalidateEntities();
-  const [open, setOpen] = useState(false);
   // set once a job was seen here, so progress is followed with the dialog shut
   const [watching, setWatching] = useState(false);
   const status = useQuery({
@@ -132,29 +135,21 @@ export default function BatchAudioTrigger({
   }, [here, last, invalidateEntities]);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          size={here ? "default" : "icon"}
-          variant="outline"
-          title="Generate audio for every verse"
-          aria-label={
-            here
-              ? `Generating audio, ${percent(here)}% done`
-              : "Generate audio for every verse"
-          }
-        >
-          {here ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              <span className="tabular-nums">{percent(here)}%</span>
-            </>
-          ) : (
-            <AudioLines className="size-4" />
-          )}
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {here && (
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-10 px-2.5 text-muted-foreground"
+            title="Generating audio"
+            aria-label={`Generating audio, ${percent(here)}% done`}
+          >
+            <Loader2 className="size-4 animate-spin" />
+            <span className="tabular-nums">{percent(here)}%</span>
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Generate audio</DialogTitle>
@@ -213,8 +208,7 @@ function BatchAudioPanel({
         </p>
         <Progress value={percent(running)} />
         <p className="break-words text-muted-foreground">
-          {running.done.toLocaleString()} of{" "}
-          {count(running.total, "verse")}
+          {running.done.toLocaleString()} of {count(running.total, "verse")}
           {left ? ` · ${left}` : ""}
           {running.failed > 0 ? ` · ${running.failed} failed` : ""}
           {running.message ? ` · ${running.message}` : ""}
@@ -242,8 +236,8 @@ function BatchAudioPanel({
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1.5">
         <p>
-          {status.withAudio.toLocaleString()} of{" "}
-          {count(status.verses, "verse")} have audio.
+          {status.withAudio.toLocaleString()} of {count(status.verses, "verse")}{" "}
+          have audio.
         </p>
         <Progress
           value={
@@ -334,9 +328,9 @@ function BatchAudioForm({
         <span>
           <span className="font-medium">Record everything again</span>
           <span className="block text-muted-foreground">
-            Otherwise only verses without audio are recorded. This replaces
-            the audio of every verse, including recordings you attached
-            yourself (their files stay in Assets).
+            Otherwise only verses without audio are recorded. This replaces the
+            audio of every verse, including recordings you attached yourself
+            (their files stay in Assets).
           </span>
         </span>
       </label>
@@ -383,7 +377,7 @@ function VoicePreview({
   text: string;
   choice: SpeechChoice;
 }) {
-  const player = useAudioPlayerContext();
+  const player = usePlayback();
   const [playing, setPlaying] = useState(false);
   const output = useRef<StreamPlayer | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -487,9 +481,7 @@ function Problems({ job }: { job: AudioJobInfo }) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-muted-foreground">
-        Start again to retry them.
-      </p>
+      <p className="mt-2 text-muted-foreground">Start again to retry them.</p>
     </details>
   );
 }

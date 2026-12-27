@@ -3,6 +3,14 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -10,21 +18,31 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
+import { PLAYBACK_RATES } from "@/hooks/use-audio-queue";
+import { speechSpeedLabel } from "@/lib/audio/speech-options";
 
 /**
- * Stays at the bottom while reading: listening, one verse on or back, and the
- * place in the chapter, which also leads to any other verse of it.
+ * Stays at the bottom while reading: listening and how fast, one verse on or
+ * back, and the place in the chapter, which also leads to any other verse.
  */
 export default function ReaderDock({
   listening,
+  preparing,
   onListen,
+  rate,
+  onRate,
   onStep,
   verse,
   count,
   onGoTo,
 }: {
   listening: boolean;
+  /** The next verse is loading or being recorded */
+  preparing: boolean;
   onListen: () => void;
+  rate: number;
+  onRate: (rate: number) => void;
   onStep: (by: 1 | -1) => void;
   /** Number of the verse being read, within its chapter */
   verse: number;
@@ -54,12 +72,14 @@ export default function ReaderDock({
         title={listening ? "Pause (P)" : "Listen from this verse (P)"}
         onClick={onListen}
       >
-        {listening ? (
+        {preparing ? (
+          <Spinner className="size-4" />
+        ) : listening ? (
           <Pause className="size-4 fill-current" />
         ) : (
           <Play className="size-4 fill-current" />
         )}
-        {listening ? "Pause" : "Listen"}
+        {preparing ? "Preparing" : listening ? "Pause" : "Listen"}
       </Button>
       <Button
         variant="ghost"
@@ -71,6 +91,31 @@ export default function ReaderDock({
       >
         <ChevronDown className="size-4" />
       </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            className="rounded-full px-2 font-normal tabular-nums"
+            title="Playback speed"
+            aria-label={`Playback speed: ${rate}x`}
+          >
+            {rate}x
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="center">
+          <DropdownMenuLabel>Speed</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={String(rate)}
+            onValueChange={(value) => onRate(Number(value))}
+          >
+            {PLAYBACK_RATES.map((value) => (
+              <DropdownMenuRadioItem key={value} value={String(value)}>
+                {speechSpeedLabel(value)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button

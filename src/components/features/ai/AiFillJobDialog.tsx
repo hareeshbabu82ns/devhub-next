@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, WandSparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   Select,
@@ -200,7 +199,9 @@ export function AiFillJobPanel({ scopeId, scopeLabel }: AiFillJobPanelProps) {
                   checked={tasks.includes(task)}
                   onCheckedChange={(v) =>
                     setTasks((all) =>
-                      v === true ? [...all, task] : all.filter((t) => t !== task),
+                      v === true
+                        ? [...all, task]
+                        : all.filter((t) => t !== task),
                     )
                   }
                 />
@@ -224,9 +225,9 @@ export function AiFillJobPanel({ scopeId, scopeLabel }: AiFillJobPanelProps) {
                 <span className="font-medium">Replace what is there</span>
                 <span className="block text-muted-foreground">
                   Otherwise only verses that lack it are filled. Replacing
-                  overwrites existing meanings in this language, including
-                  ones you wrote; commentaries and word lists written by
-                  people are always kept.
+                  overwrites existing meanings in this language, including ones
+                  you wrote; commentaries and word lists written by people are
+                  always kept.
                 </span>
               </span>
             </label>
@@ -254,9 +255,9 @@ export function AiFillJobPanel({ scopeId, scopeLabel }: AiFillJobPanelProps) {
           </div>
           <p className="rounded-md border p-3 text-muted-foreground">
             This writes to every verse without you reviewing each one. Filled
-            meanings are marked with an <code>ai-meaning</code> attribute on
-            the verse, and AI-written notes carry “AI” in their title, so they
-            can be found and checked later.
+            meanings are marked with an <code>ai-meaning</code> attribute on the
+            verse, and AI-written notes carry “AI” in their title, so they can
+            be found and checked later.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -306,21 +307,17 @@ export function AiFillJobPanel({ scopeId, scopeLabel }: AiFillJobPanelProps) {
   );
 }
 
-/** Button that opens Fill with AI for a book or chapter. */
-export default function AiFillJobTrigger(props: AiFillJobPanelProps) {
+/** Fill with AI for a book or chapter. */
+export default function AiFillJobDialog({
+  open,
+  onOpenChange,
+  ...props
+}: AiFillJobPanelProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          title="Fill with AI"
-          aria-label="Fill with AI"
-        >
-          <WandSparkles className="size-4" />
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Fill with AI</DialogTitle>

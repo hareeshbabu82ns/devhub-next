@@ -40,9 +40,10 @@ model User {
   aiProviderId String?
   aiModel      String?
 
-  Playlist    Playlist[]
-  SavedSearch SavedSearch[]
-  AiChat      AiChat[]
+  Playlist     Playlist[]
+  SavedSearch  SavedSearch[]
+  AiChat       AiChat[]
+  ReadingPlace ReadingPlace[]
 }
 
 model Account {
@@ -424,6 +425,37 @@ type AttributeValueType {
 }
 
 //********** Dictionary End **********//
+
+//********** Reading Begin **********//
+// Where a user stopped in a text that was opened in the reader. The chapter
+// and the number of the verse in it are enough to find the place again, also
+// when a book is resumed that was read from one of its chapters.
+model ReadingPlace {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  // what was opened: a book, a chapter, or all texts of a deity
+  entityId  String   @db.ObjectId
+  // the book the verse belongs to; the home page lists each book once
+  bookId    String   @db.ObjectId
+  // the chapter the verse is in, its number there and how many there are
+  sectionId String   @db.ObjectId
+  number    Int
+  count     Int
+  // how far that is in what was opened
+  read      Int
+  total     Int
+  // everything that can be resumed here, from the chapter up to the book
+  within    String[] @db.ObjectId
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entityId])
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("ReadingPlaces")
+}
+
+//********** Reading End **********//
 
 //********** SavedSearch Begin **********//
 model SavedSearch {

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useAudioPlayerContext } from "react-use-audio-player";
 import { currentTrack, hasNext, hasPrev } from "@/lib/audio/queue";
-import { useAudioQueue } from "./use-audio-queue";
+import { useAudioQueue, usePlayback } from "./use-audio-queue";
 
 /** "Previous" restarts the track once it is further in than this (seconds). */
 const RESTART_AFTER = 3;
@@ -11,8 +11,8 @@ const RESTART_AFTER = 3;
  * sidebar, phone bar, queue sheet), so they all behave the same.
  */
 export function useAudioControls() {
-  const { play, pause, getPosition, seek, duration, isPlaying, isLoading } =
-    useAudioPlayerContext();
+  const { getPosition, seek, duration } = useAudioPlayerContext();
+  const { play, pause, isPlaying, isLoading } = usePlayback();
   const [queue, dispatch] = useAudioQueue();
 
   const current = currentTrack(queue);

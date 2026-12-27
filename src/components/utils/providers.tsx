@@ -38,6 +38,8 @@ export function ThemeProvider( { children, ...props }: ThemeProviderProps ) {
                   warning: cn( toastVariants( { variant: "warning" } ) ),
                   info: cn( toastVariants( { variant: "default" } ) ),
                   closeButton: "left-1 top-1",
+                  actionButton:
+                    "ml-auto shrink-0 whitespace-nowrap rounded-sm border border-current px-2 py-1 text-xs font-medium",
                 },
               }}
             />

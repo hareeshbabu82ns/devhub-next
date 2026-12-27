@@ -25,7 +25,9 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import { ArtTile } from "@/components/blocks/image-tiles";
+import { ART_GRID } from "@/components/blocks/image-tiles";
+import { usePlayEntity } from "@/hooks/use-audio-queue";
+import DevotionalTile, { AddDevotionalTile } from "./DevotionalTile";
 import { mapEntityToTileModel } from "../../entities/utils";
 import { Entity } from "@/lib/types";
 import { useRouter } from "next/navigation";
@@ -33,20 +35,11 @@ import { toast } from "sonner";
 import { EntityGridSkeleton } from "@/components/blocks/entity-grid-skeleton";
 import { EmptyState } from "@/components/utils/EmptyState";
 import SimpleAlert from "@/components/utils/SimpleAlert";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { useDevotionalTabState } from "@/hooks/use-devotional-tab-state";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import { Icons } from "@/components/utils/icons";
-import { Calendar, Star } from "lucide-react";
+import { Calendar } from "lucide-react";
 import EntitySearchDlgTrigger from "../../entities/_components/EntitySearchDlgTrigger";
-import PaginationDDLB from "@/components/blocks/SimplePaginationDDLB";
+import ListFooter from "./ListFooter";
 import { useQueryLimitAtomValue } from "@/hooks/use-config";
 import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
 
@@ -62,6 +55,7 @@ const WeeklyDevotionalTab: React.FC<WeeklyDevotionalTabProps> = ({
   initialPage = 1,
 }) => {
   const router = useRouter();
+  const playEntity = usePlayEntity();
   const language = useLanguageAtomValue();
   const queryClient = useQueryClient();
   const { updateTabState } = useDevotionalTabState();
@@ -78,12 +72,10 @@ const WeeklyDevotionalTab: React.FC<WeeklyDevotionalTabProps> = ({
   const [weeklyDialogOpen, setWeeklyDialogOpen] = useState(false);
 
   // Touch device detection
-  const isTouchDevice = useMediaQuery("(pointer: coarse)");
 
   // Fetch day-specific devotional content
   const {
     data: dayData,
-    isFetching,
     isLoading,
     error: dayError,
     refetch,
@@ -269,92 +261,6 @@ const WeeklyDevotionalTab: React.FC<WeeklyDevotionalTabProps> = ({
     ignoreWhenInputFocused: true,
   });
 
-  const renderEntityTile = (entity: Entity, showActions = true) => {
-    const tile = mapEntityToTileModel(entity, language);
-
-    return (
-      <div key={entity.id} className="relative group">
-        <ArtTile model={tile} onTileClicked={() => handleTileClick(entity)} />
-
-        {showActions && (
-          <div
-            className={cn(
-              "absolute top-2 right-2 transition-opacity",
-              // Show buttons by default on touch devices, otherwise only on hover/focus
-              isTouchDevice
-                ? "opacity-100"
-                : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
-            )}
-          >
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className={cn(
-                    "h-8 w-8",
-                    isTouchDevice && "bg-background/80 backdrop-blur-sm",
-                  )}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <Icons.moreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleAddToDevotional(
-                      entity,
-                      QUICK_ACCESS_CATEGORIES.EVERYDAY,
-                    );
-                  }}
-                >
-                  <Star className="mr-2 h-4 w-4" />
-                  Add to Everyday
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {DAYS_OF_WEEK.map((day, index) => {
-                  const dayCategory = DAY_INDEX_TO_CATEGORY[index];
-                  if (isDaySpecificCategory(dayCategory)) {
-                    const association = DAY_DEITY_ASSOCIATIONS[dayCategory];
-                    return (
-                      <DropdownMenuItem
-                        key={day}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleAddToDevotional(entity, dayCategory);
-                        }}
-                      >
-                        <Calendar className="mr-2 h-4 w-4" />
-                        <span>Add to {day}</span>
-                        <span className={cn("ml-2 text-xs", association.color)}>
-                          ({association.deity})
-                        </span>
-                      </DropdownMenuItem>
-                    );
-                  }
-                  return null;
-                })}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleRemoveFromDevotional(entity);
-                  }}
-                  className="text-destructive"
-                >
-                  <Icons.trash className="mr-2 h-4 w-4" />
-                  Remove from Quick Access
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
-      </div>
-    );
-  };
-
   const todayIndex = new Date().getDay();
 
   return (
@@ -370,9 +276,10 @@ const WeeklyDevotionalTab: React.FC<WeeklyDevotionalTabProps> = ({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         {/* Day selector with horizontal scroll on mobile */}
         <div className="flex items-center gap-2">
-          <ScrollArea className="w-full sm:w-auto">
+          <ScrollArea className="w-full min-w-0 sm:w-auto">
             <div
-              className="flex gap-2 pb-2"
+              // room for the ring around today
+              className="flex gap-2 p-1 pb-3"
               role="radiogroup"
               aria-label="Day of week selector"
             >
@@ -430,31 +337,6 @@ const WeeklyDevotionalTab: React.FC<WeeklyDevotionalTabProps> = ({
             </Button>
           )}
         </div>
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          <EntitySearchDlgTrigger
-            forTypes={QUICK_ACCESS_ENTITIES}
-            open={weeklyDialogOpen}
-            onOpenChange={setWeeklyDialogOpen}
-            onClick={handleWeeklyEntitySelect}
-          />
-          <PaginationDDLB
-            totalCount={dayData?.total || 0}
-            limit={limit}
-            page={currentPage}
-            onFwdClick={onFwdAction}
-            onBackClick={onBackAction}
-            onPageChange={paginatePageChangeAction}
-          />
-          <Button
-            onClick={() => refetch()}
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Refresh content"
-          >
-            <Icons.refresh className="size-4" />
-          </Button>
-        </div>
       </div>
 
       {isLoading && <EntityGridSkeleton count={limit} />}
@@ -474,10 +356,42 @@ const WeeklyDevotionalTab: React.FC<WeeklyDevotionalTabProps> = ({
       )}
 
       {!isLoading && dayData && dayData.results.length > 0 && (
-        <div className="grid gap-4 lg:gap-6 grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {dayData.results.map((entity) => renderEntityTile(entity))}
+        <div className={ART_GRID}>
+          {dayData.results.map((entity, i) => (
+            <DevotionalTile
+              key={entity.id}
+              model={mapEntityToTileModel(entity, language)}
+              category={selectedDay}
+              eager={i < 5}
+              onOpen={() => handleTileClick(entity)}
+              onPlay={() => void playEntity(entity.id)}
+              onMoveTo={(category) => handleAddToDevotional(entity, category)}
+              onRemove={() => handleRemoveFromDevotional(entity)}
+            />
+          ))}
+          <AddDevotionalTile onClick={() => setWeeklyDialogOpen(true)} />
         </div>
       )}
+
+      {!!dayData?.total && (
+        <ListFooter
+          onRefresh={() => void refetch()}
+          totalCount={dayData.total}
+          limit={limit}
+          page={currentPage}
+          onFwdClick={onFwdAction}
+          onBackClick={onBackAction}
+          onPageChange={paginatePageChangeAction}
+        />
+      )}
+
+      <EntitySearchDlgTrigger
+        showTrigger={false}
+        forTypes={QUICK_ACCESS_ENTITIES}
+        open={weeklyDialogOpen}
+        onOpenChange={setWeeklyDialogOpen}
+        onClick={handleWeeklyEntitySelect}
+      />
     </div>
   );
 };

@@ -9,6 +9,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import MoreMenu from "@/components/blocks/MoreMenu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icons } from "@/components/utils/icons";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -82,6 +84,25 @@ export function DictionaryResultCard({
         : description;
     const showReadMore = (viewMode === "compact" || viewMode === "card") && description.length > 200;
 
+    // all but listening waits in one menu, so the entries read as text
+    const menu = (
+        <MoreMenu label={`Actions for ${item.word}`} className="-mr-2">
+            <DropdownMenuItem onClick={() => onCopyDescription(description)}>
+                <Icons.clipboard /> Copy description
+            </DropdownMenuItem>
+            {onCompare && item.word && (
+                <DropdownMenuItem onClick={() => onCompare(item.word!)}>
+                    <Icons.gitCompare /> Compare across dictionaries
+                </DropdownMenuItem>
+            )}
+            {!asBrowse && (
+                <DropdownMenuItem onClick={() => onEditItem(item.id!)}>
+                    <Icons.edit /> Edit entry
+                </DropdownMenuItem>
+            )}
+        </MoreMenu>
+    );
+
     // Render Compact Mode
     if (viewMode === "compact") {
         return (
@@ -112,26 +133,7 @@ export function DictionaryResultCard({
                         {hasAudio && (
                             <AudioPlayer audioUrl={audioUrl} wordId={item.id!} compact />
                         )}
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 hover:bg-primary/10 hover:text-primary"
-                            onClick={() => onCopyDescription(description)}
-                            title="Copy description"
-                        >
-                            <Icons.clipboard className="h-4 w-4" />
-                        </Button>
-                        {!asBrowse && (
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 hover:bg-primary/10 hover:text-primary"
-                                onClick={() => onEditItem(item.id!)}
-                                title="Edit"
-                            >
-                                <Icons.edit className="h-4 w-4" />
-                            </Button>
-                        )}
+                        {menu}
                     </div>
                 </div>
             </div>
@@ -198,42 +200,12 @@ export function DictionaryResultCard({
                 {/* Actions */}
                 <div className={cn(
                     "flex gap-1 items-center",
-                    isTouchDevice ? "opacity-100" : "opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                    isTouchDevice ? "opacity-100" : "opacity-0 focus-within:opacity-100 group-hover:opacity-100 has-data-[state=open]:opacity-100 transition-opacity duration-200"
                 )}>
                     {hasAudio && (
                         <AudioPlayer audioUrl={audioUrl} wordId={item.id!} compact />
                     )}
-                    {onCompare && item.word && (
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-10 w-10 hover:bg-primary/10 hover:text-primary text-muted-foreground"
-                            onClick={() => onCompare(item.word!)}
-                            title="Compare across dictionaries"
-                        >
-                            <Icons.gitCompare className="size-4" />
-                        </Button>
-                    )}
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-10 w-10 hover:bg-primary/10 hover:text-primary text-muted-foreground"
-                        onClick={() => onCopyDescription(description)}
-                        title="Copy description"
-                    >
-                        <Icons.clipboard className="size-4" />
-                    </Button>
-                    {!asBrowse && (
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-10 w-10 hover:bg-primary/10 hover:text-primary text-muted-foreground"
-                            onClick={() => onEditItem(item.id!)}
-                            title="Edit entry"
-                        >
-                            <Icons.edit className="size-4" />
-                        </Button>
-                    )}
+                    {menu}
                 </div>
             </div>
 

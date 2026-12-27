@@ -1,5 +1,6 @@
 import {
   groupByPart,
+  indexOfVerse,
   nextReaderPage,
   previousReaderPage,
   READER_PAGE_SIZE,
@@ -7,8 +8,10 @@ import {
   readableText,
   sectionOffsets,
   textInScript,
+  verseAt,
   verseParts,
   verseTextForVoice,
+  verseTextToRecord,
   type ReaderPageRef,
 } from "../reader";
 
@@ -149,5 +152,60 @@ describe("groupByPart", () => {
       { label: "Bāla", from: 3, to: 3 },
     ]);
     expect(groupByPart([])).toEqual([]);
+  });
+});
+
+describe("verseTextToRecord", () => {
+  const san = { language: "SAN", value: "धर्मक्षेत्रे |\nकुरुक्षेत्रे ||" };
+  const tel = { language: "TEL", value: "ధర్మక్షేత్రే" };
+  const eng = { language: "ENG", value: "On the field of dharma" };
+
+  it("takes the script being read, with its lines and marks", () => {
+    expect(verseTextToRecord([san, tel], "TEL")).toBe("ధర్మక్షేత్రే");
+    expect(verseTextToRecord([san, tel], "SAN")).toBe(
+      "धर्मक्षेत्रे ।\nकुरुक्षेत्रे ॥",
+    );
+    expect(verseTextToRecord([san], "TEL")).toBe("ధర్మక్షేత్రే ।\nకురుక్షేత్రే ॥");
+  });
+
+  it("reads romanised Sanskrit from Devanagari", () => {
+    const iast = { language: "IAST", value: "rāmaḥ" };
+    expect(verseTextToRecord([iast], "IAST")).toBe("रामः");
+    expect(verseTextToRecord([iast], "ENG")).toBe("रामः");
+  });
+
+  it("records the verse, not its translation or a script losing sounds", () => {
+    expect(verseTextToRecord([eng, tel], "ENG")).toBe("ధర్మక్షేత్రే");
+    expect(verseTextToRecord([eng, tel], "TAM")).toBe("ధర్మక్షేత్రే");
+  });
+
+  it("falls back to what there is", () => {
+    expect(verseTextToRecord([eng], "TEL")).toBe("On the field of dharma");
+    expect(verseTextToRecord([{ language: "TAM", value: "ராமன்" }], "TAM")).toBe(
+      "ராமன்",
+    );
+    expect(verseTextToRecord([], "SAN")).toBe("");
+  });
+});
+
+describe("the place of a verse", () => {
+  const sections = [
+    { id: "a", count: 3 },
+    { id: "b", count: 2 },
+  ];
+
+  it("is found by chapter and number, and back", () => {
+    expect(verseAt(sections, 0)).toEqual({ section: 0, number: 1 });
+    expect(verseAt(sections, 3)).toEqual({ section: 1, number: 1 });
+    for (let index = 0; index < 5; index++) {
+      const { section, number } = verseAt(sections, index);
+      expect(indexOfVerse(sections, sections[section].id, number)).toBe(index);
+    }
+  });
+
+  it("stays inside a text that has become shorter", () => {
+    expect(indexOfVerse(sections, "b", 9)).toBe(4);
+    expect(indexOfVerse(sections, "gone", 2)).toBe(0);
+    expect(verseAt(sections, 99)).toEqual({ section: 0, number: 1 });
   });
 });

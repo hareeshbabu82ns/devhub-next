@@ -1,11 +1,13 @@
 "use client";
 
-import { RefreshCcw as RefreshIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Search as SearchIcon, X as CloseIcon } from "lucide-react";
 import { Entity, EntityTypeEnum } from "@/lib/types";
 
 import { useDebounceCallback } from "usehooks-ts";
 import { cn } from "@/lib/utils";
-import { ArtTile } from "@/components/blocks/image-tiles";
+import { ART_GRID, ArtTile } from "@/components/blocks/image-tiles";
 import WebIMEIdeInput from "../../sanscript/_components/WebIMEIdeInput";
 import Loader from "@/components/utils/loader";
 import SimpleAlert from "@/components/utils/SimpleAlert";
@@ -13,24 +15,17 @@ import ScrollToTopButton from "@/components/utils/ScrollToTopButton";
 import PaginationDDLB from "@/components/blocks/SimplePaginationDDLB";
 import { Button } from "@/components/ui/button";
 import { ArtSlokamTile } from "@/components/blocks/image-tiles-slokam";
-import {
-  keepPreviousData,
-  useQuery,
-} from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchEntities } from "../actions";
 import { ColumnFiltersState } from "@tanstack/react-table";
 import { useSearchParamsUpdater } from "@/hooks/use-search-params-updater";
-import EntityNavigationView from "./EntityBreadcrumbView";
 import { TileModel } from "@/types/entities";
 import { mapEntityToTileModel, mapTileModelToEntity } from "../utils";
 import {
   useLanguageAtomValue,
   useQueryLimitAtomValue,
 } from "@/hooks/use-config";
-import { Icons } from "@/components/utils/icons";
-import { toast } from "sonner";
 import { usePlayEntity } from "@/hooks/use-audio-queue";
-import EntityPlayButton from "@/components/blocks/EntityPlayButton";
 import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
 
 interface EntitySearchTilesProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -40,13 +35,21 @@ interface EntitySearchTilesProps extends React.HTMLAttributes<HTMLDivElement> {
   onDeleteClicked?: (entity: Entity) => void;
   onEditClicked?: (model: Entity) => void;
   onBookmarkClicked?: (model: Entity) => void;
+  /**
+   * "browse" lists everything at once and keeps the search box behind a
+   * button on phones and tablets; "search" is all about the box.
+   */
   mode?: "search" | "browse";
-  actionButtons?: React.ReactNode;
-  actionPreButtons?: React.ReactNode;
-  /** Rendered under the list, e.g. a link to the next chapter. */
-  footer?: React.ReactNode;
+  /** Start of the bar on top: the way back, a title. */
+  toolbar?: React.ReactNode;
+  /** End of the bar on top: the menu with everything else. */
+  actions?: React.ReactNode;
+  /** What the page is about; makes room for the results of a search. */
+  hero?: React.ReactNode;
   /** Rendered between the toolbar and the list, e.g. a download in progress. */
   banner?: React.ReactNode;
+  /** Rendered under the list, e.g. a link to the next chapter. */
+  footer?: React.ReactNode;
 }
 
 const EntitySearchTiles = ({
@@ -58,15 +61,20 @@ const EntitySearchTiles = ({
   onBookmarkClicked,
   className,
   mode = "search",
-  actionButtons,
-  actionPreButtons,
-  footer,
+  toolbar,
+  actions,
+  hero,
   banner,
+  footer,
 }: EntitySearchTilesProps) => {
   const { searchParams, updateSearchParams } = useSearchParamsUpdater();
   const language = useLanguageAtomValue();
+  const searchBox = useRef<HTMLDivElement>(null);
 
   const searchParam = searchParams.get("search") ?? "";
+  const firstPage = !Number(searchParams.get("offset"));
+  const browsing = mode === "browse";
+  const [searchOpen, setSearchOpen] = useState(!browsing || !!searchParam);
 
   const onSearchChange = (value: string) => {
     updateSearchParams({ search: value.trim(), offset: "0" });
@@ -74,18 +82,38 @@ const EntitySearchTiles = ({
 
   const debouncedSetParams = useDebounceCallback(onSearchChange, 1000);
 
+  const toggleSearch = () => {
+    // shown at once: a phone only opens its keyboard during the tap itself
+    flushSync(() => setSearchOpen(!searchOpen));
+    if (!searchOpen) {
+      searchBox.current?.querySelector("input")?.focus();
+      return;
+    }
+    debouncedSetParams.cancel();
+    if (searchParam) onSearchChange("");
+  };
+
   return (
-    <div className={cn("flex-1 flex flex-col", className)}>
-      {/* on phones the search box takes its own row under the buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {actionPreButtons && (
-          <div className="flex flex-row gap-2">{actionPreButtons}</div>
-        )}
-        <div className="relative order-last basis-full sm:order-none sm:basis-0 sm:flex-1 min-w-0">
+    <div className={cn("flex min-w-0 flex-1 flex-col", className)}>
+      <div className="relative z-10 flex flex-wrap items-center gap-x-1 gap-y-2 pb-2">
+        <div className="flex min-h-10 min-w-0 flex-1 items-center gap-1">
+          {toolbar}
+        </div>
+        {/* its own row on phones and tablets, part of the bar on a wide page */}
+        <div
+          ref={searchBox}
+          className={cn(
+            "order-last min-w-0 basis-full",
+            browsing &&
+              "@4xl/main-content:order-none @4xl/main-content:block @4xl/main-content:basis-80",
+            !searchOpen && "hidden",
+          )}
+        >
           <WebIMEIdeInput
+            // emptied when the search is closed
+            key={String(searchOpen)}
             type="search"
-            placeholder="Search Entities..."
-            // language={language}
+            placeholder={browsing ? "Search here…" : "Search Entities..."}
             valueAs={language}
             defaultValue={searchParam}
             onTextChange={debouncedSetParams}
@@ -95,13 +123,30 @@ const EntitySearchTiles = ({
             storageKey="webimeLanguage:entity"
           />
         </div>
-        <div className="ml-auto flex flex-row flex-wrap justify-end gap-2">
-          {actionButtons}
-        </div>
+        {browsing && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            title={searchOpen ? "Close the search" : "Search here"}
+            aria-label={searchOpen ? "Close the search" : "Search here"}
+            aria-expanded={searchOpen}
+            onClick={toggleSearch}
+            className="size-10 shrink-0 text-muted-foreground @4xl/main-content:hidden"
+          >
+            {searchOpen ? (
+              <CloseIcon className="size-5" />
+            ) : (
+              <SearchIcon className="size-5" />
+            )}
+          </Button>
+        )}
+        {actions}
       </div>
+      {!searchParam && firstPage && hero}
       {banner}
       <EntitySearchGrid
-        query={mode === "browse" && searchParam === "" ? ".*" : searchParam}
+        query={browsing && searchParam === "" ? ".*" : searchParam}
         onClick={onTileClicked}
         onDeleteClicked={onDeleteClicked}
         onEditClicked={onEditClicked}
@@ -141,7 +186,7 @@ function EntitySearchGrid({
 
   const language = useLanguageAtomValue();
 
-  const { data, isFetching, isLoading, error, refetch } = useQuery({
+  const { data, isFetching, isLoading, error } = useQuery({
     queryKey: [
       "entities",
       { forTypes, language, forEntity, offset: page, query, limit },
@@ -176,8 +221,12 @@ function EntitySearchGrid({
   if (!data || !data.results) return <SimpleAlert title={"no data found"} />;
 
   const children = data.results || [];
-  const entities: TileModel[] =
-    children.map((e) => mapEntityToTileModel(e, language)) || [];
+  // a list of gods need not say "god" under every one
+  const plain = forTypes?.length === 1;
+  const entities: TileModel[] = children.map((e) => {
+    const tile = mapEntityToTileModel(e, language);
+    return plain ? { ...tile, subTitle: undefined, childrenCount: 0 } : tile;
+  });
 
   const entitiesCount = data.total;
 
@@ -215,43 +264,23 @@ function EntitySearchGrid({
   };
 
   return (
-    <div className="flex-1 flex flex-col mt-4 gap-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={() => refetch()}
-            type="button"
-            variant="outline"
-            size="icon"
-          >
-            <RefreshIcon className="size-4" />
-          </Button>
-          {forEntity?.title && (
-            <EntityNavigationView entityId={forEntity?.id} />
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {forEntity && (
-            <EntityPlayButton
-              entityId={forEntity.id}
-              label={(forEntity.subTitle || "all").toLowerCase()}
-            />
-          )}
-          <PaginationDDLB
-            totalCount={entitiesCount}
-            limit={limit}
-            page={currentPage}
-            onFwdClick={paginateFwdAction}
-            onBackClick={paginateBackAction}
-            onPageChange={paginatePageChangeAction}
-          />
-        </div>
-      </div>
+    <div className="mt-4 flex flex-1 flex-col gap-6">
       <div
         className={cn("flex-1 transition-opacity", isFetching && "opacity-60")}
         aria-busy={isFetching}
       >
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-y-8 xl:gap-x-8">
+        {entities.length === 0 && (
+          <p className="py-10 text-center text-muted-foreground">
+            {query && query !== ".*" ? "Nothing found." : "Nothing here yet."}
+          </p>
+        )}
+        <div
+          className={
+            entities.every((e) => e.type === "SLOKAM")
+              ? "flex flex-col gap-2"
+              : ART_GRID
+          }
+        >
           {entities.map((entity, i) => {
             if (entity.type === "SLOKAM")
               return (
@@ -271,6 +300,7 @@ function EntitySearchGrid({
                 <ArtTile
                   key={entity.id}
                   model={entity}
+                  eager={i < 5}
                   onTileClicked={onTileClicked}
                   onEditClicked={onEditClickedAction}
                   onDeleteClicked={onDeleteClickedAction}
@@ -280,7 +310,7 @@ function EntitySearchGrid({
           })}
         </div>
       </div>
-      <div className="flex justify-end mt-4">
+      <div className="flex justify-center">
         <ScrollToTopButton />
         <PaginationDDLB
           totalCount={entitiesCount}

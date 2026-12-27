@@ -17,6 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import MoreMenu from "./MoreMenu";
 import { Icons } from "@/components/utils/icons";
 import SimpleAlert from "@/components/utils/SimpleAlert";
 import { ANNOTATION_KINDS, Annotation } from "@/lib/annotations";
@@ -30,7 +32,6 @@ import {
   listAnnotations,
   saveAnnotation,
 } from "@/app/(app)/entities/annotation-actions";
-import { AiFillTrigger } from "@/components/features/ai/AiFillDialog";
 
 const languageLabel = (code: string) =>
   LANGUAGES_DDLB.find((l) => l.value === code)?.label ?? code;
@@ -47,17 +48,7 @@ type Draft = {
  * Commentaries and personal thoughts on an entity, each in its own language.
  * Any number can be added; a language filter narrows what is shown.
  */
-export default function EntityAnnotations({
-  entityId,
-  aiFill,
-}: {
-  entityId: string;
-  /**
-   * Offer "Fill with AI" here: for a verse its meaning, word-by-word meaning
-   * and the schools' explanations; for a book or chapter the explanations.
-   */
-  aiFill?: { isVerse: boolean; label?: string };
-}) {
+export default function EntityAnnotations({ entityId }: { entityId: string }) {
   const queryClient = useQueryClient();
   const textSize = useTextSizeAtomValue();
   const defaultLanguage = useMeaningLanguageAtomValue() || "ENG";
@@ -206,11 +197,11 @@ export default function EntityAnnotations({
                 </Button>
               </>
             ) : (
-              <>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label="Edit"
+              <MoreMenu
+                label={`Actions for ${a.title || "this text"}`}
+                className="-mr-2"
+              >
+                <DropdownMenuItem
                   onClick={() =>
                     setDraft({
                       id: a.id,
@@ -221,17 +212,15 @@ export default function EntityAnnotations({
                     })
                   }
                 >
-                  <Icons.edit className="size-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label="Delete"
+                  <Icons.edit /> Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
                   onClick={() => setConfirmDeleteId(a.id)}
                 >
-                  <Icons.trash className="size-4" />
-                </Button>
-              </>
+                  <Icons.trash /> Delete
+                </DropdownMenuItem>
+              </MoreMenu>
             )}
           </div>
         </div>
@@ -243,13 +232,65 @@ export default function EntityAnnotations({
       </li>
     );
 
+  const addMenu = (
+    <MoreMenu
+      trigger={
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={!!draft}
+          className="-mr-2 h-10 px-3 text-muted-foreground"
+        >
+          <Icons.add className="size-4" />
+          Add
+        </Button>
+      }
+    >
+      {ANNOTATION_KINDS.map((kind) => (
+        <DropdownMenuItem
+          key={kind.code}
+          onClick={() =>
+            setDraft({
+              kind: kind.code,
+              language: activeFilter ?? defaultLanguage,
+              title: "",
+              text: "",
+            })
+          }
+        >
+          {kind.label}
+          {kind.private && (
+            <span className="ml-auto text-xs text-muted-foreground">
+              only for you
+            </span>
+          )}
+        </DropdownMenuItem>
+      ))}
+    </MoreMenu>
+  );
+
+  // only what there is to read: the rest is offered in the menu
+  const sections = ANNOTATION_KINDS.map((kind) => ({
+    kind,
+    adding: !!draft && !draft.id && draft.kind === kind.code,
+    items: all.filter(
+      (a) =>
+        a.kind === kind.code && (!activeFilter || a.language === activeFilter),
+    ),
+  })).filter(({ adding, items }) => adding || items.length > 0);
+
   return (
     <div className="flex flex-col gap-4">
-      {aiFill && (
-        <div className="flex justify-end">
-          <AiFillTrigger entityId={entityId} {...aiFill} />
-        </div>
-      )}
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-6">
+        <h3 className="text-muted-foreground">
+          {isLoading
+            ? "Loading…"
+            : all.length > 0
+              ? "Explanations"
+              : "No explanations yet"}
+        </h3>
+        {addMenu}
+      </div>
       {languages.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">Show</span>
@@ -272,58 +313,24 @@ export default function EntityAnnotations({
           ))}
         </div>
       )}
-      <div className="grid grid-cols-1 gap-4 @5xl/slokamDetails:grid-cols-2">
-        {ANNOTATION_KINDS.map((kind) => {
-          const items = all.filter(
-            (a) =>
-              a.kind === kind.code &&
-              (!activeFilter || a.language === activeFilter),
-          );
-          const adding = draft && !draft.id && draft.kind === kind.code;
-          return (
-            <section
-              key={kind.code}
-              className="flex min-w-0 flex-col gap-3 rounded-md border p-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-muted-foreground">
-                  {kind.plural}
-                  {kind.private && (
-                    <span className="pl-2 text-xs text-muted-foreground">
-                      only you can see these
-                    </span>
-                  )}
-                </h3>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!draft}
-                  onClick={() =>
-                    setDraft({
-                      kind: kind.code,
-                      language: activeFilter ?? defaultLanguage,
-                      title: "",
-                      text: "",
-                    })
-                  }
-                >
-                  <Icons.add className="size-4" />
-                  Add
-                </Button>
-              </div>
-              {adding && editor}
-              {items.length > 0 ? (
-                <ul className="flex flex-col gap-3">{items.map(renderItem)}</ul>
-              ) : (
-                !adding && (
-                  <p className="text-sm text-muted-foreground">
-                    {isLoading ? "Loading…" : "Nothing here yet."}
-                  </p>
-                )
+      <div className="grid grid-cols-1 gap-4 empty:hidden @5xl/slokamDetails:grid-cols-2">
+        {sections.map(({ kind, adding, items }) => (
+          <section
+            key={kind.code}
+            className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/50 p-4 sm:px-6"
+          >
+            <h4 className="text-muted-foreground">
+              {kind.plural}
+              {kind.private && (
+                <span className="pl-2 text-xs">only you can see these</span>
               )}
-            </section>
-          );
-        })}
+            </h4>
+            {adding && editor}
+            {items.length > 0 && (
+              <ul className="flex flex-col gap-3">{items.map(renderItem)}</ul>
+            )}
+          </section>
+        ))}
       </div>
     </div>
   );

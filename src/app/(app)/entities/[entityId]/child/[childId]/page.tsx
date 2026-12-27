@@ -1,11 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { BookOpen } from "lucide-react";
-import AskAITrigger from "@/components/features/ai/AskAITrigger";
 import SlokamDetails from "@/components/blocks/SlokamDetails";
-import EntityAudioButton from "@/components/blocks/EntityAudioButton";
 import { Button } from "@/components/ui/button";
 import { Icons } from "@/components/utils/icons";
 import {
@@ -38,7 +34,6 @@ import { useKeyboardNavigation, useAnimatedSwipe, KEYS } from "@/hooks";
 import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
 import { useLanguageAtomValue } from "@/hooks/use-config";
 import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
-import { useCopyToClipboard } from "usehooks-ts";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -69,7 +64,6 @@ const Page = () => {
 
   const language = useLanguageAtomValue();
   const invalidateEntities = useInvalidateEntities();
-  const [, copyToClipboard] = useCopyToClipboard();
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const { data: currentEntity } = useQuery({
@@ -82,10 +76,8 @@ const Page = () => {
   // Fetch siblings only once
   const {
     data: siblingData,
-    isFetching,
     isLoading,
     error,
-    refetch,
   } = useQuery({
     queryKey: ["slokamSiblings", { slokamId: childId }], // Use childId instead of currentSlokamId to prevent refetching
     queryFn: async () => {
@@ -203,13 +195,6 @@ const Page = () => {
     },
   });
 
-  const handleCopyText = useCallback(() => {
-    if (currentEntity?.text) {
-      copyToClipboard(currentEntity.text);
-      toast.info("Copied to clipboard");
-    }
-  }, [copyToClipboard, currentEntity?.text]);
-
   const handleEditVerse = useCallback(() => {
     router.push(`/entities/${currentSlokamId}/edit`);
   }, [router, currentSlokamId]);
@@ -289,133 +274,73 @@ const Page = () => {
   if (error) return <SimpleAlert title={error.message} />;
 
   const navigationView = (
-    <div className="flex flex-col md:flex-row items-center justify-between gap-2 pb-4">
-      {/* Header Left Actions */}
-      <div className="flex flex-col md:flex-row items-center gap-2">
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={() => router.back()}
-            type="button"
-            variant="outline"
-            size="icon"
-            title="Back (← Backspace)"
-            aria-label="Back (← Backspace)"
-          >
-            <Icons.chevronLeft className="size-4" />
-          </Button>
-          <Button
-            onClick={() => refetch()}
-            type="button"
-            variant="outline"
-            size="icon"
-          >
-            <Icons.refresh className="size-4" />
-          </Button>
-        </div>
-        <EntityNavigationView entityId={currentSlokamId} />
+    <div className="flex items-center gap-1 pb-3">
+      <Button
+        onClick={() => router.back()}
+        type="button"
+        variant="ghost"
+        size="icon"
+        title="Back"
+        aria-label="Back"
+        className="-ml-2 size-10 shrink-0 text-muted-foreground"
+      >
+        <Icons.back className="size-5" />
+      </Button>
+      <div className="min-w-0 flex-1">
+        <EntityNavigationView entityId={currentSlokamId} withCurrent={false} />
       </div>
-      {/* Header Right Actions */}
-      <div className="flex flex-wrap items-center gap-2">
-        <AskAITrigger
-          key={currentSlokamId}
-          scopeId={currentSlokamId}
-          scopeLabel="this verse"
-        />
-        <EntityAudioButton entityId={currentSlokamId} parentId={entityId} />
-        <Button
-          variant="outline"
-          size="icon"
-          title="Read on from here"
-          aria-label="Read on from here"
-          asChild
-        >
-          <Link href={`/entities/${entityId}/read?verse=${currentSlokamId}`}>
-            <BookOpen className="size-4" />
-          </Link>
-        </Button>
-        <Button
-          onClick={handleCopyText}
-          type="button"
-          variant="outline"
-          size="icon"
-          title="Copy text"
-          aria-label="Copy text"
-          disabled={!currentEntity?.text}
-        >
-          <Icons.clipboard className="size-4" />
-        </Button>
-        <Button
-          onClick={handleEditVerse}
-          type="button"
-          variant="outline"
-          size="icon"
-          title="Edit verse"
-          aria-label="Edit verse"
-        >
-          <Icons.edit className="size-4" />
-        </Button>
-        <Button
-          onClick={() => setDeleteConfirmOpen(true)}
-          type="button"
-          variant="outline"
-          size="icon"
-          title="Delete verse"
-          aria-label="Delete verse"
-          className="text-destructive hover:text-destructive"
-        >
-          <Icons.trash className="size-4" />
-        </Button>
-        {/* Navigation buttons and dropdown */}
-        <Button
-          onClick={handlePrevious}
-          type="button"
-          variant="outline"
-          size="icon"
-          disabled={!hasPrev}
-          title={
-            crossPrev
-              ? "Last verse of the previous chapter"
-              : "Previous slokam (← Left arrow or swipe right)"
-          }
-          aria-label="Previous slokam (← Left arrow or swipe right)"
-        >
-          <Icons.chevronLeft className="size-4 mr-1" />
-        </Button>
-
-        {siblingData?.siblings && siblingData.siblings.length > 0 && (
-          <Select value={currentSlokamId} onValueChange={handleSlokamSelect}>
-            <SelectTrigger className="w-[120px] truncate">
-              <SelectValue placeholder="Select slokam">
-                {(navigationInfo.current?.order || 0) + 1} /{" "}
-                {siblingData.siblings.length}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {siblingData.siblings.map((sibling, index) => (
-                <SelectItem key={sibling.id} value={sibling.id}>
-                  {(sibling.order || index) + 1}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        <Button
-          onClick={handleNext}
-          type="button"
-          variant="outline"
-          size="icon"
-          disabled={!hasNext}
-          title={
-            crossNext
-              ? "First verse of the next chapter"
-              : "Next slokam (→ Right arrow or swipe left)"
-          }
-          aria-label="Next slokam (→ Right arrow or swipe left)"
-        >
-          <Icons.chevronRight className="size-4 ml-1" />
-        </Button>
-      </div>
+      <Button
+        onClick={handlePrevious}
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-10 shrink-0"
+        disabled={!hasPrev}
+        title={
+          crossPrev
+            ? "Last verse of the previous chapter"
+            : "Previous verse (← or swipe right)"
+        }
+        aria-label="Previous verse"
+      >
+        <Icons.chevronLeft className="size-5" />
+      </Button>
+      {siblingData?.siblings && siblingData.siblings.length > 0 && (
+        <Select value={currentSlokamId} onValueChange={handleSlokamSelect}>
+          <SelectTrigger
+            className="h-10 w-auto shrink-0 gap-1 border-0 px-1.5 tabular-nums shadow-none"
+            aria-label="Go to verse"
+          >
+            <SelectValue placeholder="Select slokam">
+              {(navigationInfo.current?.order || 0) + 1} /{" "}
+              {siblingData.siblings.length}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {siblingData.siblings.map((sibling, index) => (
+              <SelectItem key={sibling.id} value={sibling.id}>
+                {(sibling.order || index) + 1}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <Button
+        onClick={handleNext}
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="-mr-2 size-10 shrink-0"
+        disabled={!hasNext}
+        title={
+          crossNext
+            ? "First verse of the next chapter"
+            : "Next verse (→ or swipe left)"
+        }
+        aria-label="Next verse"
+      >
+        <Icons.chevronRight className="size-5" />
+      </Button>
     </div>
   );
 
@@ -439,7 +364,7 @@ const Page = () => {
 
   return (
     <div
-      className="flex flex-1 flex-col min-h-[calc(100vh_-_theme(spacing.20))]"
+      className="flex min-h-[calc(100vh_-_theme(spacing.20))] min-w-0 flex-1 flex-col"
       ref={containerRef}
     >
       {navigationView}
@@ -466,6 +391,7 @@ const Page = () => {
         >
           <SlokamDetails
             slokamId={currentSlokamId}
+            chapterId={entityId}
             onEditClicked={handleEditVerse}
             onDeleteClicked={() => setDeleteConfirmOpen(true)}
           />

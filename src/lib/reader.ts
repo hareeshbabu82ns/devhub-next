@@ -1,5 +1,7 @@
 import {
   appLangForSpeech,
+  speechLangForApp,
+  toSpokenVerse,
   toVerseSpeechText,
   verseTextForSpeech,
   type LanguageText,
@@ -19,12 +21,8 @@ export type ReaderPageRef = { section: number; skip: number };
 
 /** The page holding the verse at `index`, counted over all chapters. */
 export function readerPageAt(sections: Sized[], index: number): ReaderPageRef {
-  let left = Math.max(0, index);
-  for (const [section, { count }] of sections.entries()) {
-    if (left < count) return { section, skip: left - (left % READER_PAGE_SIZE) };
-    left -= count;
-  }
-  return { section: 0, skip: 0 };
+  const { section, number } = verseAt(sections, index);
+  return { section, skip: number - 1 - ((number - 1) % READER_PAGE_SIZE) };
 }
 
 export function nextReaderPage(
@@ -60,6 +58,30 @@ export function sectionOffsets(sections: Sized[]): number[] {
     sum += count;
     return start;
   });
+}
+
+/** The chapter a verse is in and its number there, both counted from the top. */
+export function verseAt(sections: Sized[], index: number) {
+  let left = Math.max(0, index);
+  for (const [section, { count }] of sections.entries()) {
+    if (left < count) return { section, number: left + 1 };
+    left -= count;
+  }
+  return { section: 0, number: 1 };
+}
+
+/** Where a verse is counted over all chapters, 0 when its chapter is gone. */
+export function indexOfVerse(
+  sections: (Sized & { id: string })[],
+  sectionId: string,
+  number: number,
+): number {
+  let before = 0;
+  for (const { id, count } of sections) {
+    if (id === sectionId) return before + Math.min(number, count) - 1;
+    before += count;
+  }
+  return 0;
 }
 
 const valueIn = (texts: LanguageText[], language: string) =>
@@ -98,6 +120,29 @@ export function verseTextForVoice(
   const script = appLangForSpeech(speechLang);
   if (own || !script || script === "ENG") return own;
   return toVerseSpeechText(textInScript(texts, script) ?? "");
+}
+
+/** Scripts a verse loses sounds in, or that hold its translation */
+const NOT_FOR_VOICE = new Set(["TAM", "ENG"]);
+
+/**
+ * What a voice should record for a verse that is read in `language`. The
+ * recording is kept for everyone, so it is the verse itself and not its
+ * translation; the script only matters for how a voice pronounces it.
+ */
+export function verseTextToRecord(
+  texts: LanguageText[],
+  language: string,
+): string {
+  // romanised Sanskrit is spoken from Devanagari
+  const script = appLangForSpeech(speechLangForApp(language)) ?? language;
+  const text =
+    (!NOT_FOR_VOICE.has(script) && textInScript(texts, script)) ||
+    valueIn(texts, "SAN") ||
+    valueIn(texts, "TEL") ||
+    textInScript(texts, "SAN") ||
+    readableText(texts, language);
+  return toSpokenVerse(text);
 }
 
 /** The verse in the wanted script, else whatever there is. */

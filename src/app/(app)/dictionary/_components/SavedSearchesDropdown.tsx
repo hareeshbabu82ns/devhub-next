@@ -57,6 +57,10 @@ interface SavedSearchesDropdownProps {
     sortBy?: string;
     sortOrder?: string;
   }) => void;
+  /** False when it is opened from elsewhere; it still opens at this place. */
+  showTrigger?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -66,6 +70,8 @@ interface SavedSearchesDropdownProps {
  */
 export function SavedSearchesDropdown({
   onSelectSearch,
+  showTrigger = true,
+  ...menu
 }: SavedSearchesDropdownProps) {
   const {
     savedSearches,
@@ -107,14 +113,18 @@ export function SavedSearchesDropdown({
   };
 
   return (
-    <DropdownMenu>
+    <DropdownMenu {...menu}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
           size="icon"
           title="Saved searches"
           aria-label="Open saved searches menu"
-          className="relative"
+          tabIndex={showTrigger ? undefined : -1}
+          className={cn(
+            "relative",
+            !showTrigger && "pointer-events-none w-0 border-0 opacity-0",
+          )}
         >
           <BookmarkIcon className="h-4 w-4" aria-hidden="true" />
           {savedSearches.length > 0 && (

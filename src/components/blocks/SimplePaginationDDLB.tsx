@@ -42,8 +42,11 @@ const PaginationDDLB = ({
   const canGoBack = page > 1;
   const canGoForward = page < totalPages;
 
+  // one page needs no buttons
+  if (totalPages <= 1) return null;
+
   return (
-    <div className="flex justify-end items-center gap-4">
+    <div className="flex items-center justify-end gap-2">
       {showItemRange && totalPages > 50 && (
         <span className="text-sm text-muted-foreground">
           {startItem}-{endItem} of {totalCount}
@@ -52,8 +55,9 @@ const PaginationDDLB = ({
 
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
+        className="size-10"
         disabled={!canGoBack}
         onClick={onBackClick}
         aria-label="Previous page"
@@ -72,8 +76,9 @@ const PaginationDDLB = ({
 
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
+        className="size-10"
         disabled={!canGoForward}
         onClick={onFwdClick}
         aria-label="Next page"
@@ -136,11 +141,10 @@ const PaginationSelect = ({
 
   return (
     <Select
-      disabled={totalPages <= 1}
       value={page.toString()}
       onValueChange={(value) => onPageChange?.(Number(value))}
     >
-      <SelectTrigger className="w-[120px]">
+      <SelectTrigger className="h-10 w-[120px]" aria-label="Page">
         <SelectValue placeholder="Page" />
       </SelectTrigger>
       <SelectContent className="max-h-[200px]">

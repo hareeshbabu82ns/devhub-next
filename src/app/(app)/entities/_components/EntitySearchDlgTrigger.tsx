@@ -17,20 +17,25 @@ interface EntitySearchDlgTriggerProps extends DialogProps {
   forTypes?: EntityTypeEnum[];
   onClick?: (entity: Entity) => void | undefined;
   onDeleteClicked?: (entity: Entity) => void | undefined;
+  /** False when it is opened from elsewhere, e.g. a tile. */
+  showTrigger?: boolean;
 }
 export default function EntitySearchDlgTrigger({
   forTypes,
   onClick,
   onDeleteClicked,
+  showTrigger = true,
   ...rest
 }: EntitySearchDlgTriggerProps) {
   return (
     <Dialog {...rest}>
-      <DialogTrigger asChild>
-        <Button variant="outline" type="button" size="icon">
-          <AddIcon className="w-6 h-6" />
-        </Button>
-      </DialogTrigger>
+      {showTrigger && (
+        <DialogTrigger asChild>
+          <Button variant="outline" type="button" size="icon">
+            <AddIcon className="w-6 h-6" />
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:w-5/6 sm:h-5/6 h-full sm:max-w-none flex flex-col overflow-auto">
         <DialogHeader>
           <DialogTitle>Search Entities</DialogTitle>

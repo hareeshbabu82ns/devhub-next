@@ -4,62 +4,16 @@ import { useEffect } from "react";
 import { CheckCircle2, Loader2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Icons } from "@/components/utils/icons";
 import { cn } from "@/lib/utils";
 import {
   cancelEntityExport,
   isExportActive,
   resumeEntityExport,
-  startEntityExport,
   useEntityExportStore,
 } from "./entity-export-store";
 
-const useEntityExport = (entityId: string) =>
+export const useEntityExport = (entityId: string) =>
   useEntityExportStore((s) => s.exports[entityId]);
-
-/** Download button that turns into a spinner with progress while it works. */
-export function EntityExportButton({
-  entityId,
-  label,
-}: {
-  entityId: string;
-  label: string;
-}) {
-  const state = useEntityExport(entityId);
-  const active = isExportActive(state);
-  const percent = state?.percent;
-
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size={active ? "default" : "icon"}
-      className={cn(active && "gap-1.5 px-2.5 tabular-nums")}
-      disabled={active}
-      aria-busy={active}
-      title={
-        active ? state?.message : "Download with everything under it (ZIP)"
-      }
-      aria-label={
-        active
-          ? `Preparing download${percent != null ? `, ${percent}%` : ""}`
-          : "Download with children"
-      }
-      onClick={() => void startEntityExport(entityId, label)}
-    >
-      {active ? (
-        <>
-          <Loader2 className="size-4 animate-spin" />
-          <span className="text-xs">
-            {percent != null ? `${percent}%` : "…"}
-          </span>
-        </>
-      ) : (
-        <Icons.download className="size-4" />
-      )}
-    </Button>
-  );
-}
 
 /**
  * Status of this entity's download: a progress strip while it is prepared

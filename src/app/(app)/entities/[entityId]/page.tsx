@@ -3,11 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import EntitySearchTiles from "../_components/EntitySearchTiles";
-import AskAITrigger from "@/components/features/ai/AskAITrigger";
-import RagIndexTrigger from "@/components/features/ai/RagIndexTrigger";
-import AiFillJobTrigger from "@/components/features/ai/AiFillJobTrigger";
-import BatchAudioTrigger from "@/components/blocks/BatchAudioTrigger";
-import { BookOpen, Orbit } from "lucide-react";
+import EntityBreadcrumbView from "../_components/EntityBreadcrumbView";
+import EntityHero from "../_components/EntityHero";
+import EntityMenu from "../_components/EntityMenu";
 import EntityQuickAdd from "../_components/EntityQuickAdd";
 import EntityQuickEdit from "../_components/EntityQuickEdit";
 import {
@@ -16,7 +14,7 @@ import {
   fetchReadingNeighbours,
   readEntity,
 } from "../actions";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Loader from "@/components/utils/loader";
 import SimpleAlert from "@/components/utils/SimpleAlert";
@@ -38,17 +36,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { TileModel } from "@/types/entities";
-import {
-  describeEntityImport,
-  handleEntityFileUpload,
-  mapEntityToTileModel,
-} from "../utils";
+import { mapEntityToTileModel } from "../utils";
 import { useLanguageAtomValue } from "@/hooks/use-config";
 import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
-import {
-  EntityExportButton,
-  EntityExportStatus,
-} from "../_components/EntityExport";
+import { EntityExportStatus } from "../_components/EntityExport";
 
 /** Where a reading neighbour opens: verses on the verse page, the rest here. */
 const readingHref = (ref: ReadingRef) =>
@@ -58,7 +49,11 @@ const readingHref = (ref: ReadingRef) =>
 
 const Page = () => {
   const params = useParams();
+  const searchParams = useSearchParams();
   const router = useRouter();
+  // further on, or among search results, the title moves into the breadcrumb
+  const atTop =
+    !searchParams.get("search") && !Number(searchParams.get("offset"));
 
   const language = useLanguageAtomValue();
   const entityId = params.entityId as string;
@@ -139,152 +134,39 @@ const Page = () => {
       : router.push(`/entities/${tile.id}/edit`);
 
   const canAddChildren = entityChildTypes(entity.type).length > 0;
-  const typeLabel = entityTypeLabel(entity.type);
 
-  const actionButtons = (
-    <>
-      {canAddChildren && (
-        <Button
-          type="button"
-          title="Add content"
-          onClick={() => setAddOpen(true)}
-        >
-          <Icons.add className="size-4" />
-          <span className="hidden sm:inline">Add</span>
-        </Button>
-      )}
-      {canAddChildren && (
-        <Button
-          variant="outline"
-          title="Read from start to end on one page"
-          asChild
-        >
-          <Link href={`/entities/${entityId}/read`}>
-            <BookOpen className="size-4" />
-            <span className="hidden sm:inline">Read</span>
-          </Link>
-        </Button>
-      )}
-      <AskAITrigger scopeId={entityId} scopeLabel={entity.text} />
-      <Button
-        size="icon"
-        variant="outline"
-        title="Explore in the Universe view"
-        aria-label="Explore in the Universe view"
-        asChild
-      >
-        <Link href={`/universe?scope=${entityId}`}>
-          <Orbit className="size-4" />
-        </Link>
-      </Button>
-      <RagIndexTrigger scopeId={entityId} scopeLabel={entity.text} />
-      {canAddChildren && (
-        <>
-          <AiFillJobTrigger scopeId={entityId} scopeLabel={entity.text} />
-          <BatchAudioTrigger scopeId={entityId} scopeLabel={entity.text} />
-        </>
-      )}
-      <Button
-        size="icon"
-        type="button"
-        variant="outline"
-        title={`Edit this ${typeLabel}`}
-        aria-label={`Edit this ${typeLabel}`}
-        onClick={() => router.push(`/entities/${entityId}/edit`)}
-      >
-        <Icons.edit className="size-4" />
-      </Button>
-      <EntityExportButton entityId={entityId} label={entity.text} />
-      <Button
-        size="icon"
-        type="button"
-        variant="outline"
-        title="Upload Entity"
-        aria-label="Upload entity file"
-        onClick={() => document?.getElementById("upload-entity-file")?.click()}
-      >
-        <Icons.upload className="size-4" />
-      </Button>
-      <input
-        id="upload-entity-file"
-        type="file"
-        accept="application/zip,.zip,application/json,.json"
-        style={{ display: "none" }}
-        onChange={async (e) => {
-          toast.promise(
-            handleEntityFileUpload(e, entityId).then((result) => {
-              invalidateEntities();
-              return result;
-            }),
-            {
-              success: describeEntityImport,
-              error: (err) =>
-                err instanceof Error ? err.message : "Entity upload failed.",
-              loading: "Uploading...",
-            },
-          );
-        }}
-      />
-    </>
-  );
-
-  const actionPreButtons = (
-    <>
-      <Button
-        size="icon"
-        type="button"
-        variant="outline"
-        title="Back"
-        aria-label="Back"
-        onClick={() => router.back()}
-      >
-        <Icons.back className="size-4" />
-      </Button>
-      <Button
-        size="icon"
-        variant="outline"
-        title={`Previous ${typeLabel}`}
-        aria-label={`Previous ${typeLabel}`}
-        disabled={!neighbours?.prev}
-        asChild={!!neighbours?.prev}
-      >
-        {neighbours?.prev ? (
-          <Link href={readingHref(neighbours.prev)}>
-            <Icons.chevronLeft className="size-4" />
-          </Link>
-        ) : (
-          <Icons.chevronLeft className="size-4" />
-        )}
-      </Button>
-      <Button
-        size="icon"
-        variant="outline"
-        title={`Next ${typeLabel}`}
-        aria-label={`Next ${typeLabel}`}
-        disabled={!neighbours?.next}
-        asChild={!!neighbours?.next}
-      >
-        {neighbours?.next ? (
-          <Link href={readingHref(neighbours.next)}>
-            <Icons.chevronRight className="size-4" />
-          </Link>
-        ) : (
-          <Icons.chevronRight className="size-4" />
-        )}
-      </Button>
-    </>
-  );
+  const prevHref = neighbours?.prev && readingHref(neighbours.prev);
+  const nextHref = neighbours?.next && readingHref(neighbours.next);
 
   // reaching the end of a chapter should lead straight into the next one
-  const footer = neighbours?.next && (
-    <div className="flex justify-center py-6">
-      <Button variant="outline" className="h-11 px-6" asChild>
-        <Link href={readingHref(neighbours.next)}>
-          Continue to the next {entityTypeLabel(neighbours.next.type)}
-          <Icons.chevronRight className="size-4" />
-        </Link>
-      </Button>
-    </div>
+  const footer = (prevHref || nextHref) && (
+    <nav
+      aria-label="Chapters"
+      className="mt-6 flex items-center justify-between gap-3 border-t border-border/60 pt-3"
+    >
+      {neighbours?.prev && prevHref ? (
+        <Button variant="ghost" className="h-11 px-3" asChild>
+          <Link href={prevHref}>
+            <Icons.chevronLeft className="size-4" />
+            Previous
+            <span className="sr-only">
+              {" "}
+              {entityTypeLabel(neighbours.prev.type)}
+            </span>
+          </Link>
+        </Button>
+      ) : (
+        <span />
+      )}
+      {neighbours?.next && nextHref && (
+        <Button variant="ghost" className="h-11 min-w-0 px-3" asChild>
+          <Link href={nextHref}>
+            Next {entityTypeLabel(neighbours.next.type)}
+            <Icons.chevronRight className="size-4" />
+          </Link>
+        </Button>
+      )}
+    </nav>
   );
 
   return (
@@ -297,10 +179,39 @@ const Page = () => {
         onEditClicked={onEditClicked}
         onDeleteClicked={setDeleteTarget}
         onBookmarkClicked={onBookmarkClicked}
-        actionButtons={actionButtons}
-        actionPreButtons={actionPreButtons}
-        footer={footer}
+        toolbar={
+          <>
+            <Button
+              size="icon"
+              type="button"
+              variant="ghost"
+              title="Back"
+              aria-label="Back"
+              className="-ml-2 size-10 shrink-0 text-muted-foreground"
+              onClick={() => router.back()}
+            >
+              <Icons.back className="size-5" />
+            </Button>
+            <EntityBreadcrumbView entityId={entityId} withCurrent={!atTop} />
+          </>
+        }
+        actions={
+          <EntityMenu
+            entity={entity}
+            prevHref={prevHref}
+            nextHref={nextHref}
+            onAdd={canAddChildren ? () => setAddOpen(true) : undefined}
+          />
+        }
+        hero={
+          <EntityHero
+            model={tile}
+            childType={entity.lastChildType}
+            onAdd={canAddChildren ? () => setAddOpen(true) : undefined}
+          />
+        }
         banner={<EntityExportStatus entityId={entityId} label={entity.text} />}
+        footer={footer}
       />
       {canAddChildren && (
         <EntityQuickAdd

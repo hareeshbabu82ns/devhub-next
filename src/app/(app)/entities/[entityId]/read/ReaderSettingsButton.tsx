@@ -163,8 +163,9 @@ export default function ReaderSettingsButton({
           {canChooseVoice && (
             <>
               <p className="text-xs text-muted-foreground">
-                The voice for verses without a recording. Also your default in
-                the settings.
+                The voice for verses without a recording. What it reads is saved
+                as the recording of the verse, for everyone. Also your default
+                in the settings.
               </p>
               <VerseVoiceFields />
             </>

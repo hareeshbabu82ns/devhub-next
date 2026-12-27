@@ -1,40 +1,30 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet";
 import AskAIChat from "./AskAIChat";
 
-interface AskAITriggerProps {
+interface AskAISheetProps {
   scopeId?: string | null;
   scopeLabel?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-/** Button that opens the AI question panel for a book, chapter or verse. */
-export default function AskAITrigger({
+/** The AI question panel for a book, chapter or verse. */
+export default function AskAISheet({
   scopeId,
   scopeLabel,
-}: AskAITriggerProps) {
+  open,
+  onOpenChange,
+}: AskAISheetProps) {
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          title="Ask AI about this"
-          aria-label="Ask AI about this"
-        >
-          <Sparkles className="size-4" />
-        </Button>
-      </SheetTrigger>
+    <Sheet open={open} onOpenChange={onOpenChange}>
       {/* full width on phones, a side panel on tablets and up */}
       <SheetContent
         side="right"

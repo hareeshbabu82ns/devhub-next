@@ -51,34 +51,15 @@ export function useReaderSettings() {
 
 /* ---------- where reading stopped ---------- */
 
-const POSITIONS_KEY = "reader:positions";
-const MAX_POSITIONS = 100;
-
-type Position = { index: number; at: number };
-
-const readPositions = (): Record<string, Position> => {
+/**
+ * The verse a text was left at when this was kept in the browser. It is kept
+ * for the user now (`useRememberPlace`); this finds the places from before.
+ */
+export function formerReaderPosition(entityId: string): number {
   try {
-    return JSON.parse(localStorage.getItem(POSITIONS_KEY) ?? "{}") ?? {};
+    const stored = localStorage.getItem("reader:positions");
+    return JSON.parse(stored ?? "{}")?.[entityId]?.index ?? 0;
   } catch {
-    return {};
-  }
-};
-
-/** The verse a book or chapter was last left at, 0 when it was not read. */
-export const readerPosition = (entityId: string) =>
-  readPositions()[entityId]?.index ?? 0;
-
-export function saveReaderPosition(entityId: string, index: number) {
-  const positions = { ...readPositions(), [entityId]: { index, at: Date.now() } };
-  const latest = Object.entries(positions)
-    .sort(([, a], [, b]) => b.at - a.at)
-    .slice(0, MAX_POSITIONS);
-  try {
-    localStorage.setItem(
-      POSITIONS_KEY,
-      JSON.stringify(Object.fromEntries(latest)),
-    );
-  } catch {
-    // storage is full or blocked: the place is simply not remembered
+    return 0;
   }
 }

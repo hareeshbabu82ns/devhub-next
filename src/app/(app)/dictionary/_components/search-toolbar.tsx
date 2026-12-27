@@ -1,7 +1,7 @@
 /**
  * SearchToolBar - search box, match-mode chips and dictionary chips.
  * Laid out for phones first: the input gets the full width, chips scroll
- * sideways, and the action buttons sit beside the input from `sm` up.
+ * sideways, and the actions are in one menu until `sm` gives them room.
  */
 
 "use client";
@@ -10,9 +10,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDebounceCallback } from "usehooks-ts";
 import { useSession } from "next-auth/react";
+import MoreMenu from "@/components/blocks/MoreMenu";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   BookPlusIcon as AddIcon,
+  BookmarkIcon,
   BookmarkPlusIcon,
   FileDownIcon,
   SlidersHorizontalIcon,
@@ -74,6 +77,16 @@ export const SearchToolBar = ({
       ? "Search meanings — e.g. fire, “supreme spirit”"
       : "Search a word in any script — धर्म, dharma, krishna, *pati";
 
+  const addEntry = () =>
+    router.push(
+      state.origins.length === 1
+        ? `/dictionary/new?origin=${state.origins[0]}`
+        : "/dictionary/new",
+    );
+
+  // a phone has the same actions in one menu
+  const [savedOpen, setSavedOpen] = useState(false);
+  const hasActions = !!onExport || !!session?.user;
   const actionButtons = (
     <>
       {session?.user && onSaveSearch && (
@@ -108,13 +121,7 @@ export const SearchToolBar = ({
           variant="outline"
           size="icon"
           className="h-10 w-10 shrink-0"
-          onClick={() =>
-            router.push(
-              state.origins.length === 1
-                ? `/dictionary/new?origin=${state.origins[0]}`
-                : "/dictionary/new",
-            )
-          }
+          onClick={addEntry}
           title="Add a dictionary entry"
           aria-label="Add a dictionary entry"
         >
@@ -151,7 +158,41 @@ export const SearchToolBar = ({
         >
           <SlidersHorizontalIcon className="size-4" />
         </Button>
-        <div className="hidden sm:flex items-center gap-2">{actionButtons}</div>
+        <div className="hidden items-center gap-2 sm:flex">{actionButtons}</div>
+        {hasActions && (
+          <div className="-mr-2 flex items-center sm:hidden">
+            {session?.user && onSelectSearch && (
+              <SavedSearchesDropdown
+                showTrigger={false}
+                open={savedOpen}
+                onOpenChange={setSavedOpen}
+                onSelectSearch={onSelectSearch}
+              />
+            )}
+            <MoreMenu>
+              {session?.user && onSaveSearch && (
+                <DropdownMenuItem onClick={onSaveSearch}>
+                  <BookmarkPlusIcon /> Save this search
+                </DropdownMenuItem>
+              )}
+              {session?.user && onSelectSearch && (
+                <DropdownMenuItem onClick={() => setSavedOpen(true)}>
+                  <BookmarkIcon /> Saved searches…
+                </DropdownMenuItem>
+              )}
+              {onExport && (
+                <DropdownMenuItem onClick={onExport}>
+                  <FileDownIcon /> Export results
+                </DropdownMenuItem>
+              )}
+              {!asBrowse && session?.user && (
+                <DropdownMenuItem onClick={addEntry}>
+                  <AddIcon /> Add an entry
+                </DropdownMenuItem>
+              )}
+            </MoreMenu>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-1 min-w-0">
@@ -172,10 +213,6 @@ export const SearchToolBar = ({
           {MATCH_MODE_INFO[state.mode].hint}
         </p>
       )}
-
-      <div className="flex sm:hidden items-center gap-2 justify-end empty:hidden">
-        {actionButtons}
-      </div>
     </div>
   );
 };

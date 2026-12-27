@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import React from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { AppSidebar } from "../sidebar/app-sidebar";
-import { Separator } from "@/components/ui/separator";
 import {
   SidebarInset,
   SidebarProvider,
@@ -16,9 +15,7 @@ import AudioEngine from "../audio-player/AudioEngine";
 // Import the new playlist components
 import { PlaylistSheet } from "../audio-player/PlaylistSheet";
 import { PlaylistSheetProvider } from "@/hooks/use-playlist-sheet";
-import { PlaylistTrigger } from "../audio-player/PlaylistTrigger";
 import QuickAccessMenuTrigger from "./QuickAccessMenuTrigger";
-import QuickSettingsTrigger from "@/app/(app)/settings/_components/QuickSettingsTrigger";
 import { useSidebarMinimized } from "@/hooks/use-config";
 import { cn } from "@/lib/utils";
 import { DictionaryPopupWidget } from "@/components/features/dictionary/DictionaryPopupWidget";
@@ -92,17 +89,10 @@ const TopNavBar = () => {
       <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2 px-2 sm:px-3 md:px-4 justify-between">
         <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
           <SidebarTrigger className="-ml-1 shrink-0" />
-          <Separator
-            orientation="vertical"
-            className="mr-1 sm:mr-2 h-4 shrink-0"
-          />
           <AudioPlayer />
         </div>
-        <div className="flex flex-row gap-1 sm:gap-2 shrink-0">
-          {/* Use the simplified PlaylistTrigger component */}
-          <PlaylistTrigger />
+        <div className="flex shrink-0 flex-row gap-1">
           <QuickAccessMenuTrigger />
-          <QuickSettingsTrigger />
         </div>
       </div>
     </header>

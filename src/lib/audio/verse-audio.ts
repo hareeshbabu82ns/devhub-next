@@ -1,9 +1,12 @@
+import { randomUUID } from "crypto";
 import { mkdir, rename, unlink, writeFile } from "fs/promises";
 import path from "path";
 import { synthesizeLibrary, type SpeechRequest } from "@/lib/ai/speech";
 import { resolveAssetPath } from "@/lib/assets/server";
 import { assetUrl } from "@/lib/assets/shared";
 import { db } from "@/lib/db";
+import { verseTextToRecord } from "@/lib/reader";
+import { hasIndicScript } from "@/lib/speech-text";
 import { SPEECH_SPEEDS } from "./speech-options";
 
 /** The speech server reads at most this much in one go. */
@@ -36,7 +39,13 @@ export async function removeGeneratedAudio(entityId: string) {
 export async function recordVerse(
   entityId: string,
   text: string,
-  options: Omit<SpeechRequest, "format"> = {},
+  {
+    onlyIfMissing,
+    ...options
+  }: Omit<SpeechRequest, "format"> & {
+    /** Leaves a recording alone that was added in the meantime */
+    onlyIfMissing?: boolean;
+  } = {},
   signal?: AbortSignal,
 ): Promise<string> {
   const input = text.trim();
@@ -56,11 +65,20 @@ export async function recordVerse(
     signal,
   );
 
+  if (onlyIfMissing) {
+    const verse = await db.entity.findUnique({
+      where: { id: entityId },
+      select: { audio: true },
+    });
+    if (verse?.audio) return verse.audio;
+  }
+
   const assetPath = generatedAudioPath(entityId);
   const filePath = resolveAssetPath(assetPath);
   await mkdir(path.dirname(filePath), { recursive: true });
-  // written beside it first: nobody is ever served half a file
-  const partial = `${filePath}.partial`;
+  // written beside it first: nobody is ever served half a file, and two
+  // recordings of the same verse at once do not write into each other
+  const partial = `${filePath}.${randomUUID()}.partial`;
   await writeFile(partial, audio);
   await rename(partial, filePath);
 
@@ -70,4 +88,39 @@ export async function recordVerse(
     data: { audio: audioUrl },
   });
   return audioUrl;
+}
+
+export type VoiceChoice = { model: string; voice: string };
+
+/** Longer than any verse takes, so only a hung server gets there. */
+export const VERSE_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * The verse's recording, made now if it has none: this is how reading aloud
+ * leaves recordings behind. `verse` is the voice chosen for verses ("" for
+ * none), `other` the one for all other texts.
+ */
+export async function ensureRecording(
+  entityId: string,
+  {
+    language,
+    verse,
+    other,
+  }: { language: string; verse: VoiceChoice; other: VoiceChoice },
+  signal: AbortSignal,
+): Promise<string> {
+  const entity = await db.entity.findUnique({
+    where: { id: entityId },
+    select: { text: true, audio: true },
+  });
+  if (!entity) throw new Error("This verse no longer exists");
+  if (entity.audio) return entity.audio;
+  const text = verseTextToRecord(entity.text, language);
+  const voice = verse.model && hasIndicScript(text) ? verse : other;
+  return recordVerse(
+    entityId,
+    text,
+    { ...voice, onlyIfMissing: true },
+    AbortSignal.any([signal, AbortSignal.timeout(VERSE_TIMEOUT_MS)]),
+  );
 }

@@ -20,7 +20,12 @@ import {
   syncScripts,
 } from "@/lib/entity-text";
 import { entityChildTypes, isEntityTypeCode } from "@/lib/entity-types";
-import { EntityAudio, Track, trackTitle } from "@/lib/audio/queue";
+import {
+  EntityAudio,
+  Track,
+  trackTitle,
+  unrecordedTrack,
+} from "@/lib/audio/queue";
 import { getReadingNeighbours, ReadingRef } from "@/lib/db/entity-flow";
 import { mapDbToEntity } from "./utils";
 import {
@@ -45,13 +50,18 @@ const AUDIO_MAX_NODES = 5000;
  * recording and the recordings of what sits under it (verses of a chapter,
  * chapters and verses of a book). A chapter that has a recording of its own
  * is played as that one file, its verses are not added on top of it.
+ *
+ * `everyVerse` lists the verses and nothing else, also those that have no
+ * recording yet: they are recorded when their turn comes.
  */
 export const fetchAudioTracks = async ({
   id,
   language,
+  everyVerse = false,
 }: {
   id: Entity["id"];
   language: string;
+  everyVerse?: boolean;
 }): Promise<EntityAudio> => {
   const session = await auth();
   if (!session) {
@@ -106,7 +116,7 @@ export const fetchAudioTracks = async ({
       const siblings = childrenOf.get(parentId);
       if (siblings) siblings.push(row);
       else childrenOf.set(parentId, [row]);
-      if (isContainer(row) && !row.audio) next.push(row.id);
+      if (isContainer(row) && (everyVerse || !row.audio)) next.push(row.id);
     }
     level = next;
   }
@@ -115,16 +125,20 @@ export const fetchAudioTracks = async ({
   const walk = (parentId: string, parentTitle: string) => {
     for (const child of childrenOf.get(parentId) ?? []) {
       const number = `${(child.order ?? 0) + 1}`;
-      if (child.audio) {
-        const container = isContainer(child);
-        tracks.push({
-          id: child.id,
-          src: child.audio,
-          title: trackTitle(textOf(child), `${parentTitle} · ${number}`),
-          subtitle: container ? parentTitle : `${parentTitle} · ${number}`,
-          href: hrefOf(child, parentId),
-        });
-      } else if (isContainer(child)) {
+      const container = isContainer(child);
+      const track = {
+        id: child.id,
+        title: trackTitle(textOf(child), `${parentTitle} · ${number}`),
+        subtitle: container ? parentTitle : `${parentTitle} · ${number}`,
+        href: hrefOf(child, parentId),
+      };
+      if (child.audio && !(everyVerse && container)) {
+        tracks.push({ ...track, src: child.audio });
+      } else if (everyVerse && !container) {
+        if (child.text.some((t) => t.value.trim())) {
+          tracks.push(unrecordedTrack(track));
+        }
+      } else if (container) {
         walk(child.id, trackTitle(textOf(child), number));
       }
     }

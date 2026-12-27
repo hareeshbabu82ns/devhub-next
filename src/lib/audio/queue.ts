@@ -14,7 +14,16 @@ export type Track = {
   subtitle?: string;
   /** Page showing this track's text. */
   href?: string;
+  /** No recording yet: made when its turn comes, `src` only names the track. */
+  unrecorded?: boolean;
 };
+
+/** A verse to be recorded when its turn comes. */
+export const unrecordedTrack = (track: Omit<Track, "src">): Track => ({
+  ...track,
+  src: `unrecorded:${track.id}`,
+  unrecorded: true,
+});
 
 /** What can be played for an entity: its own recording and what is under it. */
 export type EntityAudio = {
@@ -31,6 +40,8 @@ export type QueueSource = {
   /** Entity the queue was built from (a chapter, a book). */
   id?: string;
   label: string;
+  /** Seconds of silence between one track and the next. */
+  gap?: number;
 };
 
 export type QueueState = {
@@ -45,6 +56,12 @@ export type QueueState = {
   playToken: number;
   /** Seconds into the current track to resume at after a page reload. */
   resumeAt: number;
+  /** Seconds of silence before the current track starts. */
+  delay: number;
+  /** The current track starts after the gap, once recorded or once loaded. */
+  waiting: boolean;
+  /** Why the current track could not be recorded. */
+  problem?: string;
 };
 
 export type QueueAction =
@@ -57,10 +74,18 @@ export type QueueAction =
   /** Append to the end. */
   | { type: "enqueue"; tracks: Track[] }
   | { type: "jump"; index: number }
+  /** Go on with the current track as soon as there is something to hear. */
+  | { type: "resume" }
   | { type: "next" }
   | { type: "prev" }
   /** The current track played to its end. */
   | { type: "ended" }
+  /** The track that was waited for is being heard. */
+  | { type: "started" }
+  /** Do not start what is waiting. */
+  | { type: "hold"; problem?: string }
+  /** An unrecorded track has its recording now. */
+  | { type: "recorded"; id: string; src: string }
   | { type: "remove"; index: number; keepPlaying?: boolean }
   /** Drop a recording that no longer exists, wherever it is queued. */
   | { type: "removeTrack"; id?: string; src?: string }
@@ -81,6 +106,8 @@ export const emptyQueue: QueueState = {
   autoplay: false,
   playToken: 0,
   resumeAt: 0,
+  delay: 0,
+  waiting: false,
 };
 
 const REPEAT_ORDER: RepeatMode[] = ["off", "all", "one"];
@@ -99,14 +126,26 @@ export const uniqueTracks = (tracks: Track[], taken?: Set<string>): Track[] => {
 export const sameFile = (a: string, b: string) =>
   a.split(/[?#]/)[0] === b.split(/[?#]/)[0];
 
-/** Start (or restart) the track at `index`. */
-const startAt = (state: QueueState, index: number): QueueState => ({
+/** Point at the track at `index` and start it, or leave it to the listener. */
+const moveTo = (
+  state: QueueState,
+  index: number,
+  autoplay: boolean,
+  delay = 0,
+): QueueState => ({
   ...state,
   index,
-  autoplay: true,
+  autoplay,
   playToken: state.playToken + 1,
   resumeAt: 0,
+  delay,
+  waiting: autoplay && (delay > 0 || !!state.tracks[index]?.unrecorded),
+  problem: undefined,
 });
+
+/** Start (or restart) the track at `index`, after `delay` seconds. */
+const startAt = (state: QueueState, index: number, delay = 0) =>
+  moveTo(state, index, true, delay);
 
 export const currentTrack = (state: QueueState): Track | null =>
   state.tracks[state.index] ?? null;
@@ -183,6 +222,11 @@ export function queueReducer(
       if (action.index < 0 || action.index >= state.tracks.length) return state;
       return startAt(state, action.index);
 
+    case "resume":
+      return state.index === -1
+        ? state
+        : { ...state, autoplay: true, waiting: true, problem: undefined };
+
     case "next": {
       if (state.index === -1) return state;
       if (state.index < state.tracks.length - 1) {
@@ -201,18 +245,37 @@ export function queueReducer(
 
     case "ended": {
       if (state.index === -1) return state;
-      if (state.repeat === "one") return startAt(state, state.index);
+      const gap = state.source?.gap;
+      if (state.repeat === "one") return startAt(state, state.index, gap);
       if (state.index < state.tracks.length - 1) {
-        return startAt(state, state.index + 1);
+        return startAt(state, state.index + 1, gap);
       }
-      if (state.repeat === "all") return startAt(state, 0);
+      if (state.repeat === "all") return startAt(state, 0, gap);
       // end of the queue: rewind to the top and wait for the listener
+      return moveTo(state, 0, false);
+    }
+
+    case "started":
+      return state.waiting ? { ...state, waiting: false } : state;
+
+    case "hold":
       return {
         ...state,
-        index: 0,
         autoplay: false,
-        playToken: state.playToken + 1,
-        resumeAt: 0,
+        waiting: false,
+        problem: action.problem,
+      };
+
+    case "recorded": {
+      const { id, src } = action;
+      if (!state.tracks.some((t) => t.id === id && t.unrecorded)) return state;
+      return {
+        ...state,
+        tracks: state.tracks.map((t) => {
+          if (t.id !== id || !t.unrecorded) return t;
+          const { unrecorded: _, ...track } = t;
+          return { ...track, src };
+        }),
       };
     }
 
@@ -227,14 +290,11 @@ export function queueReducer(
       }
       if (action.index > state.index) return { ...state, tracks };
       // the current track went away: the one after it takes over
-      return {
-        ...state,
-        tracks,
-        index: Math.min(state.index, tracks.length - 1),
-        autoplay: action.keepPlaying ?? false,
-        playToken: state.playToken + 1,
-        resumeAt: 0,
-      };
+      return moveTo(
+        { ...state, tracks },
+        Math.min(state.index, tracks.length - 1),
+        action.keepPlaying ?? false,
+      );
     }
 
     case "removeTrack": {
@@ -253,14 +313,11 @@ export function queueReducer(
       }
       // the current track went away: the next one waits for the listener
       const before = state.tracks.slice(0, state.index).filter((t) => !gone(t));
-      return {
-        ...state,
-        tracks,
-        index: Math.min(before.length, tracks.length - 1),
-        autoplay: false,
-        playToken: state.playToken + 1,
-        resumeAt: 0,
-      };
+      return moveTo(
+        { ...state, tracks },
+        Math.min(before.length, tracks.length - 1),
+        false,
+      );
     }
 
     case "clear":
@@ -292,6 +349,8 @@ export function queueReducer(
         autoplay: false,
         playToken: state.playToken,
         resumeAt: action.resumeAt ?? 0,
+        delay: 0,
+        waiting: false,
       };
     }
 

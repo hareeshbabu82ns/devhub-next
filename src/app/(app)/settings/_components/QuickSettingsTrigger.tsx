@@ -17,17 +17,30 @@ import {
   LANGUAGE_SELECT_KEY,
 } from "@/lib/constants";
 import { CogIcon as SettingsIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export default function QuickSettingsTrigger() {
+interface QuickSettingsTriggerProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** For its button. */
+  className?: string;
+}
+
+export default function QuickSettingsTrigger({
+  className,
+  ...sheet
+}: QuickSettingsTriggerProps) {
   return (
-    <Sheet>
+    <Sheet {...sheet}>
       <SheetTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
-          className="min-h-9 min-w-9 sm:h-10 sm:w-10 touch-manipulation"
+          title="Quick settings"
+          aria-label="Quick settings"
+          className={cn("size-10 touch-manipulation", className)}
         >
-          <SettingsIcon className="size-5 sm:size-6" />
+          <SettingsIcon className="size-5" />
         </Button>
       </SheetTrigger>
       <SheetContent className="overflow-y-auto">

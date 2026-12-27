@@ -29,14 +29,14 @@ const DevotionalQuickAccess: React.FC<DevotionalQuickAccessProps> = ({
   };
 
   return (
-    <Card className={cn("rounded-xl border-border/40 bg-background/60 backdrop-blur-md shadow-sm", className)}>
+    <Card className={cn("rounded-xl border-border/40 bg-background/60 shadow-sm backdrop-blur-md max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none max-sm:backdrop-blur-none", className)}>
       <Tabs
         value={currentState.tab}
         onValueChange={handleTabChange}
         className="w-full"
       >
-        <CardHeader className="p-0 border-b border-border/40">
-          <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <CardHeader className="p-0 sm:border-b sm:border-border/40">
+          <div className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between sm:p-3">
             <CardTitle className="flex items-center gap-2 text-base sm:text-lg font-medium">
               Quick Access
             </CardTitle>
@@ -87,7 +87,7 @@ const DevotionalQuickAccess: React.FC<DevotionalQuickAccessProps> = ({
             </TabsList>
           </div>
         </CardHeader>
-        <CardContent className="p-4 sm:p-6">
+        <CardContent className="px-0 pb-2 pt-3 sm:p-6">
           <TabsContent
             value="everyday"
             role="tabpanel"

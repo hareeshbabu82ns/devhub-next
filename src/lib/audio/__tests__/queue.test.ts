@@ -9,6 +9,7 @@ import {
   QueueState,
   Track,
   trackTitle,
+  unrecordedTrack,
 } from "../queue";
 
 const t = (n: number): Track => ({
@@ -276,5 +277,110 @@ describe("audioFormat", () => {
   it("reads the extension past a query string", () => {
     expect(audioFormat("/api/assets/uploads/audios/x.wav?v=2")).toBe("wav");
     expect(audioFormat("/api/assets/stream/abc")).toBe("mp3");
+  });
+});
+
+describe("a gap between the tracks", () => {
+  const source = { label: "Chapter 1", gap: 2 };
+  const playing = run([{ type: "play", tracks: [t(1), t(2)], source }]);
+
+  it("starts the first track at once and the next one after the gap", () => {
+    expect(playing).toMatchObject({ delay: 0, waiting: false });
+    const s = queueReducer(playing, { type: "ended" });
+    expect(currentTrack(s)?.id).toBe("id2");
+    expect(s).toMatchObject({ delay: 2, waiting: true, autoplay: true });
+    expect(queueReducer(s, { type: "started" }).waiting).toBe(false);
+  });
+
+  it("keeps the gap when repeating, but not when skipping", () => {
+    const one: QueueState = { ...playing, repeat: "one" };
+    expect(queueReducer(one, { type: "ended" }).delay).toBe(2);
+    const all: QueueState = { ...playing, repeat: "all", index: 1 };
+    expect(queueReducer(all, { type: "ended" })).toMatchObject({
+      index: 0,
+      delay: 2,
+    });
+    const s = run([{ type: "ended" }, { type: "prev" }], playing);
+    expect(s).toMatchObject({ index: 0, delay: 0, waiting: false });
+  });
+
+  it("does not wait at the end of the queue or without a gap", () => {
+    expect(run([{ type: "ended" }, { type: "ended" }], playing)).toMatchObject({
+      index: 0,
+      autoplay: false,
+      waiting: false,
+    });
+    const plain = run([{ type: "play", tracks: [t(1), t(2)] }]);
+    expect(queueReducer(plain, { type: "ended" })).toMatchObject({
+      delay: 0,
+      waiting: false,
+    });
+  });
+
+  it("holds what was about to start", () => {
+    const s = run([{ type: "ended" }, { type: "hold" }], playing);
+    expect(s).toMatchObject({ index: 1, waiting: false, autoplay: false });
+  });
+});
+
+describe("tracks without a recording", () => {
+  const missing = (n: number) =>
+    unrecordedTrack({ id: `id${n}`, title: `Verse ${n}` });
+  const queued = run([
+    { type: "play", tracks: [t(1), missing(2), missing(3)] },
+  ]);
+
+  it("are queued and waited for when their turn comes", () => {
+    expect(srcs(queued)).toEqual(["id1", "id2", "id3"]);
+    expect(queued.waiting).toBe(false);
+    expect(queueReducer(queued, { type: "next" }).waiting).toBe(true);
+  });
+
+  it("become ordinary tracks once recorded, without losing their turn", () => {
+    const s = run(
+      [{ type: "next" }, { type: "recorded", id: "id2", src: "/audio/2.wav" }],
+      queued,
+    );
+    expect(currentTrack(s)).toEqual({ ...t(2), src: "/audio/2.wav" });
+    expect(s.waiting).toBe(true);
+    expect(s.tracks[2].unrecorded).toBe(true);
+  });
+
+  it("leaves a track alone that has a recording", () => {
+    const action: QueueAction = { type: "recorded", id: "id1", src: "/new.wav" };
+    expect(queueReducer(queued, action)).toBe(queued);
+  });
+
+  it("says why one could not be recorded until something is played", () => {
+    const failed = run(
+      [{ type: "next" }, { type: "hold", problem: "No answer" }],
+      queued,
+    );
+    expect(failed).toMatchObject({ waiting: false, problem: "No answer" });
+    const again = queueReducer(failed, { type: "resume" });
+    expect(again).toMatchObject({
+      index: 1,
+      autoplay: true,
+      waiting: true,
+      problem: undefined,
+    });
+  });
+
+  it("go on where they were left, without starting over", () => {
+    expect(queueReducer(emptyQueue, { type: "resume" })).toBe(emptyQueue);
+    const s = queueReducer(queued, { type: "resume" });
+    expect(s.playToken).toBe(queued.playToken);
+  });
+
+  it("are not started when the queue is restored or the current one removed", () => {
+    const { tracks, repeat } = queued;
+    const saved = { tracks, repeat, index: 1 };
+    expect(run([{ type: "restore", saved }]).waiting).toBe(false);
+    const removed = queueReducer(queued, { type: "remove", index: 0 });
+    expect(removed.waiting).toBe(false);
+    expect(
+      queueReducer(queued, { type: "remove", index: 0, keepPlaying: true })
+        .waiting,
+    ).toBe(true);
   });
 });

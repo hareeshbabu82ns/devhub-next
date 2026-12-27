@@ -11,8 +11,6 @@ export type PlayOptions = {
   chars?: number;
   /** What is known about this voice */
   pace?: SpeechPace;
-  /** The first of this piece is being heard */
-  onHeard?: () => void;
 };
 
 type AudioSessionNavigator = Navigator & { audioSession?: { type: string } };
@@ -56,7 +54,6 @@ export class StreamPlayer {
       askedAt = performance.now(),
       chars = 0,
       pace = new SpeechPace(),
-      onHeard,
     }: PlayOptions = {},
   ): Promise<void> {
     const context = this.ensureContext();
@@ -75,11 +72,7 @@ export class StreamPlayer {
     let dry = 0;
     const release = () => {
       for (const buffer of held) {
-        const at = this.schedule(buffer);
-        if (!scheduled && onHeard) {
-          const wait = Math.max(0, at - context.currentTime) * 1000;
-          setTimeout(() => !signal.aborted && onHeard(), wait);
-        }
+        this.schedule(buffer);
         scheduled = true;
       }
       held = [];
@@ -143,8 +136,8 @@ export class StreamPlayer {
     if (!scheduled) throw new Error("The voice server sent no audio");
   }
 
-  /** Queues audio after what is there; returns when it will be heard. */
-  private schedule(buffer: AudioBuffer): number {
+  /** Queues audio after what is there. */
+  private schedule(buffer: AudioBuffer) {
     const context = this.context!;
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -157,7 +150,6 @@ export class StreamPlayer {
       if (this.sources.size === 0) this.settle();
     };
     source.start(at);
-    return at;
   }
 
   /** Seconds of audio scheduled and not played yet. */

@@ -340,27 +340,36 @@ export function RagIndexPanel({
 interface RagIndexTriggerProps extends RagIndexPanelProps {
   /** Show a text label next to the icon. */
   label?: string;
+  /** False when it is opened from elsewhere, e.g. a menu. */
+  showTrigger?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Button that opens the knowledge-index dialog for a book, chapter or verse. */
 export default function RagIndexTrigger({
   label,
+  showTrigger = true,
+  open,
+  onOpenChange,
   ...panel
 }: RagIndexTriggerProps) {
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          size={label ? "default" : "icon"}
-          variant="outline"
-          title="AI knowledge index"
-          aria-label="AI knowledge index"
-        >
-          <DatabaseZap className="size-4" />
-          {label}
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {showTrigger && (
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            size={label ? "default" : "icon"}
+            variant="outline"
+            title="AI knowledge index"
+            aria-label="AI knowledge index"
+          >
+            <DatabaseZap className="size-4" />
+            {label}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>AI knowledge index</DialogTitle>

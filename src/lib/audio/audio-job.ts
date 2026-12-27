@@ -12,7 +12,7 @@ import {
 import { speechStatus } from "@/lib/ai/speech";
 import { verseTextForVoice } from "@/lib/reader";
 import { speechLangsOnVerse, type LanguageText } from "./speech-options";
-import { clampSpeechSpeed, recordVerse } from "./verse-audio";
+import { clampSpeechSpeed, recordVerse, VERSE_TIMEOUT_MS } from "./verse-audio";
 
 /**
  * "Generate audio" for a whole book or chapter: reads its verses aloud one by
@@ -73,8 +73,6 @@ export type AudioJobStatus = {
 
 const STALE_JOB_MS = 3 * 60 * 1000;
 const HEARTBEAT_EVERY_MS = 20 * 1000;
-/** A long verse on a slow machine still fits; a hung server does not. */
-const VERSE_TIMEOUT_MS = 5 * 60 * 1000;
 const MAX_CONSECUTIVE_FAILURES = 5;
 const MAX_PROBLEMS = 50;
 

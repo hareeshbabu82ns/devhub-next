@@ -10,9 +10,9 @@ The version that is running is shown at the foot of the sidebar, in the user men
 
 | Area | What you can do there |
 | --- | --- |
-| **Dashboard** | Today's and the week's devotional quick access, bookmarks, and the day's Panchangam for Calgary or Tirupati |
+| **Dashboard** | *Continue reading* with the books read last, today's and the week's devotional quick access, bookmarks, and the day's Panchangam for Calgary or Tirupati |
 | **Library** (Gods, Authors, texts) | Texts as a tree of books, chapters and verses, each in several scripts and languages, with meanings, notes, commentaries, images and audio. Export and import any part of it as a ZIP |
-| **Reader** | *Read* on any book or chapter: contents, go to verse, a second script, focus mode, and listening that follows the verse |
+| **Reader** | *Read* on any book or chapter: contents, go to verse, a second script, focus mode, and listening that follows the verse, at the speed you choose and with a pause between verses. Verses without a recording are recorded as you listen. Your place is kept, also on other devices: resume from the dashboard or from the page of the book or chapter |
 | **Audio** | Record one verse, or a whole book or chapter in the background; choose the model, voice and speed |
 | **Ask AI** | Questions answered from the library, with sources; dictation and answers read aloud. *Fill with AI* writes missing meanings and word-by-word notes |
 | **Universe** | A 3D graph of the people, places and ideas in the texts, built by the AI knowledge index |

@@ -1,9 +1,8 @@
 "use client";
 
+import { Fragment } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import React from "react";
-import { entityHierarchy } from "../actions";
-import SimpleAlert from "@/components/utils/SimpleAlert";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -12,84 +11,75 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import Link from "next/link";
 import { useLanguageAtomValue } from "@/hooks/use-config";
 import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
+import { cn } from "@/lib/utils";
+import { entityHierarchy } from "../actions";
 
-interface CompProps {
+interface EntityBreadcrumbViewProps {
   entityId: string;
+  /** False where the page itself shows the title. */
+  withCurrent?: boolean;
+  className?: string;
 }
 
-const EntityBreadcrumbView = ({ entityId }: CompProps) => {
+/**
+ * The way from the book down to an entity, on one line. A phone has room for
+ * the nearest part only.
+ */
+const EntityBreadcrumbView = ({
+  entityId,
+  withCurrent = true,
+  className,
+}: EntityBreadcrumbViewProps) => {
   const language = useLanguageAtomValue();
-
-  const { data, error, isFetching, isLoading } = useQuery({
+  const { data } = useQuery({
     queryKey: ["entityHierarchy", entityId, language],
-    queryFn: async () => {
-      return entityHierarchy({ id: entityId, language });
-    },
+    queryFn: () => entityHierarchy({ id: entityId, language }),
     staleTime: QUERY_STALE_TIME_LONG,
   });
 
-  if (error) {
-    return <SimpleAlert title={error.message} />;
-  }
-
-  if (!data || isLoading || isFetching) {
-    return null;
-  }
+  // only a way around: without it the page is still complete
+  if (!data?.length) return null;
+  const parents = data.slice(0, -1);
+  const current = data[data.length - 1];
+  if (parents.length === 0 && !withCurrent) return null;
 
   return (
-    <Breadcrumb>
-      <BreadcrumbList>
-        {data.length > 1 && (
-          <BreadcrumbItem>
-            <BreadcrumbLink asChild>
-              <Link href={`/entities/${data[0]?.id}`} replace>
-                {data[0]?.text}
-              </Link>
-            </BreadcrumbLink>
-          </BreadcrumbItem>
+    <Breadcrumb className={cn("min-w-0", className)}>
+      <BreadcrumbList className="flex-nowrap gap-1 sm:gap-1.5">
+        {parents.map((entity, i) => (
+          <Fragment key={entity.id}>
+            {i > 0 && <BreadcrumbSeparator className="max-sm:hidden" />}
+            <BreadcrumbItem
+              className={cn(
+                "min-w-0",
+                i < parents.length - 1 && "max-sm:hidden",
+              )}
+            >
+              <BreadcrumbLink asChild>
+                <Link
+                  href={`/entities/${entity.id}`}
+                  replace
+                  className="block truncate py-2"
+                >
+                  {entity.text}
+                </Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+          </Fragment>
+        ))}
+        {withCurrent && (
+          <>
+            {parents.length > 0 && <BreadcrumbSeparator />}
+            <BreadcrumbItem className="min-w-0">
+              {/* a verse has no title; its first words stand for it */}
+              <BreadcrumbPage className="max-w-48 truncate">
+                {current.text}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </>
         )}
-
-        {/* <BreadcrumbItem>
-          <DropdownMenu>
-            <DropdownMenuTrigger className="flex items-center gap-1">
-              <BreadcrumbEllipsis className="h-4 w-4" />
-              <span className="sr-only">Toggle menu</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuItem>Documentation</DropdownMenuItem>
-              <DropdownMenuItem>Themes</DropdownMenuItem>
-              <DropdownMenuItem>GitHub</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </BreadcrumbItem> */}
-
-        {data.length > 1
-          ? data.slice(1, -1).map((entity) => (
-              <React.Fragment key={entity.id}>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link href={`/entities/${entity.id}`} replace>
-                      {entity.text}
-                    </Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-              </React.Fragment>
-            ))
-          : null}
-
-        <React.Fragment>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            {/* a verse has no title; its first words stand for it */}
-            <BreadcrumbPage className="max-w-48 truncate">
-              {data[data.length - 1]?.text}
-            </BreadcrumbPage>
-          </BreadcrumbItem>
-        </React.Fragment>
       </BreadcrumbList>
     </Breadcrumb>
   );

@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useAudioPlayerContext } from "react-use-audio-player";
 import {
   ArrowLeft,
   ListTree,
@@ -30,7 +29,12 @@ import {
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { useSpeakText } from "@/components/inputs/SpeechFieldControls";
-import { useCurrentTrack, usePlayEntity } from "@/hooks/use-audio-queue";
+import {
+  useAudioQueue,
+  usePlayback,
+  usePlaybackRate,
+  usePlayEntity,
+} from "@/hooks/use-audio-queue";
 import {
   useLanguageAtomValue,
   useMeaningLanguageAtomValue,
@@ -38,11 +42,12 @@ import {
 import {
   READER_SIZE,
   READER_WIDTHS,
-  saveReaderPosition,
   useReaderSettings,
 } from "@/hooks/use-reader-settings";
-import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
-import type { ReaderOutline } from "@/lib/db/reader";
+import { useRememberPlace } from "@/hooks/use-reading-place";
+import { currentTrack } from "@/lib/audio/queue";
+import { QUERY_STALE_TIME_LONG, RECORDING_TOAST } from "@/lib/constants";
+import type { ReaderOutline, ReaderVerse } from "@/lib/db/reader";
 import { entityTypeLabel } from "@/lib/entity-types";
 import {
   groupByPart,
@@ -66,8 +71,14 @@ import VerseRow, { type LoadedVerse } from "./VerseRow";
 /** Above this, only the chapter is queued: a queue holds 5000 recordings. */
 const MAX_QUEUED_VERSES = 4000;
 
+/** Seconds of silence between two verses, to take the last one in. */
+const VERSE_GAP = 2;
+
 /** Pixels from the top; verses are scrolled to just above it (scroll-mt-32). */
 const READING_LINE = 140;
+
+/** This close to the bottom of the page, the text is read to its end. */
+const END_MARGIN = 100;
 
 export default function Reader({
   outline,
@@ -94,6 +105,8 @@ export default function Reader({
   const [start, setStart] = useState(initialIndex);
   const [current, setCurrent] = useState(initialIndex);
   const currentRef = useRef(current);
+  /** The last verses may be too short to reach the reading line */
+  const [atEnd, setAtEnd] = useState(false);
 
   const verses = useInfiniteQuery({
     queryKey: ["entity", outline.id, "reader", start - (start % READER_PAGE_SIZE)],
@@ -114,17 +127,27 @@ export default function Reader({
     isFetchingPreviousPage,
   } = verses;
 
+  // a verse stays the same object while its page does, so that a change to
+  // one of them does not draw all the others again
+  const placed = useMemo(
+    () => new WeakMap<ReaderVerse, LoadedVerse>(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [offsets],
+  );
   const loaded = useMemo<LoadedVerse[]>(
     () =>
       (data?.pages ?? []).flatMap((page, i) => {
         const { section } = data!.pageParams[i] as ReaderPageRef;
-        return page.map((verse) => ({
-          ...verse,
-          section,
-          index: offsets[section] + verse.number - 1,
-        }));
+        return page.map((verse) => {
+          let known = placed.get(verse);
+          if (!known) {
+            const index = offsets[section] + verse.number - 1;
+            placed.set(verse, (known = { ...verse, section, index }));
+          }
+          return known;
+        });
       }),
-    [data, offsets],
+    [data, offsets, placed],
   );
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
@@ -217,6 +240,11 @@ export default function Reader({
       const index = Number(rows[low].dataset.index);
       currentRef.current = index;
       setCurrent(index);
+      const { scrollHeight } = document.documentElement;
+      setAtEnd(
+        !hasNextPage &&
+          window.scrollY + window.innerHeight >= scrollHeight - END_MARGIN,
+      );
     };
     const onScroll = () => {
       frame ||= requestAnimationFrame(update);
@@ -226,12 +254,7 @@ export default function Reader({
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [loaded, hasVerses]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => saveReaderPosition(outline.id, current), 500);
-    return () => clearTimeout(timer);
-  }, [outline.id, current]);
+  }, [loaded, hasVerses, hasNextPage]);
 
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -262,13 +285,23 @@ export default function Reader({
 
   /* ---------- listening ---------- */
 
-  const player = useAudioPlayerContext();
-  const track = useCurrentTrack();
+  const [queue] = useAudioQueue();
+  const track = currentTrack(queue);
+  const player = usePlayback();
+  const [rate, setRate] = usePlaybackRate();
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
   const playEntity = usePlayEntity();
   const voice = useSpeakText();
-  const { say, stop: stopVoice, speakingKey } = voice;
+  const { sayOn, stop: stopVoice, speakingKey, deviceSupported } = voice;
+  /** The speech server reads the verses, and what it reads can be kept */
+  const canRecord =
+    voice.servers.speak &&
+    (!!voice.settings.verseModel || voice.settings.outputEngine === "server");
+  const [opening, setOpening] = useState(false);
   const playingId = player.isPlaying ? track?.id : undefined;
   const heardId = speakingKey ?? playingId;
+  const preparing = opening || (!speakingKey && player.isLoading);
   const heard = useMemo(
     () => (heardId ? loaded.find((v) => v.id === heardId) : undefined),
     [loaded, heardId],
@@ -277,52 +310,58 @@ export default function Reader({
 
   useEffect(() => {
     if (heardIndex === undefined || !settings.follow) return;
+    // a page that is not on screen does not scroll, but its place moves on
+    currentRef.current = heardIndex;
+    setCurrent(heardIndex);
     scrollToVerse(heardIndex);
     // the next recording must find its verse on the page
     const last = loadedRef.current[loadedRef.current.length - 1];
     if (last && last.index - heardIndex < 5) void fetchNextPage();
   }, [heardIndex, settings.follow, scrollToVerse, fetchNextPage]);
 
-  /** Reads on with the voice, verse after verse, until it is stopped. */
-  const readFrom = useCallback(
-    async (index: number) => {
-      let at = index;
-      const next = () => {
-        const verse = loadedRef.current.find((v) => v.index === at);
-        if (!verse) return undefined;
-        at++;
-        return { key: verse.id, text: readableText(verse.text, language) };
-      };
-      const first = next();
-      if (first) {
-        await say(first.key, first.text, language, { verse: true, next });
-      }
-    },
-    [language, say],
-  );
+  const followed = settings.follow ? heardIndex : undefined;
+  useRememberPlace(outline, followed ?? (atEnd ? total - 1 : current));
 
-  const playFrom = useCallback(
-    (verse: LoadedVerse) => {
-      if (!verse.audio) {
-        void readFrom(verse.index);
-        return;
-      }
-      stopVoice();
-      void playEntity(
-        total <= MAX_QUEUED_VERSES ? outline.id : sections[verse.section].id,
-        "parts",
-        { fromId: verse.id },
-      );
-    },
-    [outline.id, playEntity, readFrom, sections, stopVoice, total],
-  );
+  /** Reads on with this device's voice until it is stopped. */
+  const readFrom = (index: number) => {
+    let at = index;
+    void sayOn(
+      {
+        next: () => {
+          const verse = loadedRef.current.find((v) => v.index === at);
+          at++;
+          return (
+            verse && {
+              key: verse.id,
+              text: readableText(verse.text, language),
+            }
+          );
+        },
+        gap: VERSE_GAP,
+        rate: () => rateRef.current,
+      },
+      language,
+    );
+  };
+
+  const playFrom = async (verse: LoadedVerse) => {
+    if (!verse.audio && !canRecord) return readFrom(verse.index);
+    stopVoice();
+    setOpening(true);
+    await playEntity(
+      total <= MAX_QUEUED_VERSES ? outline.id : sections[verse.section].id,
+      "parts",
+      { fromId: verse.id, gap: VERSE_GAP, everyVerse: canRecord },
+    );
+    setOpening(false);
+  };
 
   // the verse rows are memoised, so they get one stable handler
   const latest = useRef({ playFrom, heardId, player, stopVoice, speakingKey });
   latest.current = { playFrom, heardId, player, stopVoice, speakingKey };
   const toggleVerse = useCallback((verse: LoadedVerse) => {
     const now = latest.current;
-    if (now.heardId !== verse.id) now.playFrom(verse);
+    if (now.heardId !== verse.id) void now.playFrom(verse);
     else if (now.speakingKey) now.stopVoice();
     else now.player.pause();
   }, []);
@@ -332,13 +371,30 @@ export default function Reader({
     if (player.isPlaying) return player.pause();
     const verse = loaded.find((v) => v.index === current) ?? loaded[0];
     if (!verse) return;
-    if (track?.id === verse.id) return player.play();
-    if (!verse.audio && !voice.supported) {
+    // paused in a list that was started here
+    if (track?.id === verse.id && queue.source?.gap) return player.play();
+    if (!verse.audio && !canRecord && !deviceSupported) {
       toast.info("This verse has no recording");
       return;
     }
-    playFrom(verse);
+    void playFrom(verse);
   };
+
+  // the voice server let us down: this device can read on instead
+  const { problem } = queue;
+  useEffect(() => {
+    const verse = loadedRef.current.find((v) => v.id === track?.id);
+    if (!problem || !verse || !deviceSupported) return;
+    toast.error(`The voice could not read this verse: ${problem}`, {
+      id: RECORDING_TOAST,
+      action: {
+        label: "Use device voice",
+        onClick: () => readFrom(verse.index),
+      },
+    });
+    // only when the problem comes up
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problem]);
 
   /* ---------- focus ---------- */
 
@@ -615,9 +671,13 @@ export default function Reader({
                         ? "current"
                         : "idle"
                   }
-                  canSpeak={voice.supported}
+                  preparing={preparing && heardId === verse.id}
+                  canSpeak={canRecord || deviceSupported}
                   onToggle={toggleVerse}
                 />
+                {verse.number < sections[verse.section].count && (
+                  <VerseDivider />
+                )}
               </div>
             ))}
             <div
@@ -641,7 +701,10 @@ export default function Reader({
           {hasVerses && (
             <ReaderDock
               listening={!!speakingKey || player.isPlaying}
+              preparing={preparing}
               onListen={toggleListening}
+              rate={rate}
+              onRate={setRate}
               onStep={(by) => goTo(current + by)}
               verse={current - offsets[currentSection] + 1}
               count={sections[currentSection].count}
@@ -666,6 +729,15 @@ const Ornament = () => (
     className="flex w-full max-w-xs items-center gap-3 text-xs text-primary"
   >
     <span className="rule-gilt flex-1" />✦<span className="rule-gilt flex-1" />
+  </div>
+);
+
+/** Between two verses: small, so that the text stays one text. */
+const VerseDivider = () => (
+  <div aria-hidden className="flex items-center justify-center gap-2 py-1">
+    <span className="rule-gilt w-10" />
+    <span className="size-1 rotate-45 bg-primary/50" />
+    <span className="rule-gilt w-10" />
   </div>
 );
 

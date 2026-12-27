@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useAudioPlayerContext } from "react-use-audio-player";
 import { toast } from "sonner";
 import { AudioLines, RotateCcw, Trash2 } from "lucide-react";
 import {
@@ -21,6 +20,7 @@ import {
   fetchVerseSpeechSource,
   generateAudioForEntity,
 } from "@/app/(app)/entities/actions";
+import { usePlayback } from "@/hooks/use-audio-queue";
 import { useLanguageAtomValue } from "@/hooks/use-config";
 import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
 import { LANGUAGE_FONT_FAMILY } from "@/lib/constants";
@@ -70,9 +70,7 @@ export default function GenerateAudioDialog({
   const id = useId();
   const appLanguage = useLanguageAtomValue();
   const invalidateEntities = useInvalidateEntities();
-  const player = useAudioPlayerContext();
-  const playerRef = useRef(player);
-  playerRef.current = player;
+  const { pause: pausePlayer } = usePlayback();
   const [prefs, rememberPrefs] = useAudioPrefs();
   const options = useSpeechOptions();
   // read once per opening and never invalidated: what is typed here must
@@ -95,8 +93,8 @@ export default function GenerateAudioDialog({
 
   // only one thing plays: the preview in here
   useEffect(() => {
-    if (open) playerRef.current.pause();
-  }, [open]);
+    if (open) pausePlayer();
+  }, [open, pausePlayer]);
 
   // the form is filled once, when the verse and the server's lists are in
   const initialised = useRef(false);
@@ -126,7 +124,7 @@ export default function GenerateAudioDialog({
       return result.data.audio;
     },
     onMutate: () => {
-      playerRef.current.pause();
+      pausePlayer();
       previewRef.current?.pause();
     },
     onSuccess: (url, used) => {

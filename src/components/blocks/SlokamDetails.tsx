@@ -20,24 +20,48 @@ import {
 } from "@/hooks/use-config";
 import { Entity } from "@/lib/types";
 import { toast } from "sonner";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
+import { LANGUAGES_DDLB, QUERY_STALE_TIME_LONG } from "@/lib/constants";
+import {
+  BookOpen,
+  RefreshCw,
+  Sparkles,
+  WandSparkles,
+  Workflow,
+} from "lucide-react";
 import { Button } from "../ui/button";
+import { DropdownMenuItem } from "../ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import AiFillDialog from "../features/ai/AiFillDialog";
+import AskAISheet from "../features/ai/AskAISheet";
+import { useInvalidateEntities } from "@/hooks/use-entity-invalidation";
 import EntityAnnotations from "./EntityAnnotations";
-import EntityPlaygroundTrigger from "./EntityPlaygroundTrigger";
+import EntityPlayground from "./EntityPlayground";
 
 interface CompParams extends React.HTMLAttributes<HTMLDivElement> {
   slokamId: string;
+  /** The chapter it is opened from, to read on there. */
+  chapterId?: string;
   onEditClicked?: (entity: Entity) => void;
   onDeleteClicked?: (entity: Entity) => void;
 }
 const SlokamDetails = ({
   slokamId,
+  chapterId,
   className,
   onEditClicked,
   onDeleteClicked,
 }: CompParams) => {
   const router = useRouter();
+  const invalidateEntities = useInvalidateEntities();
+  const [tool, setTool] = useState<"ask" | "fill" | "playground" | null>(null);
   const language = useLanguageAtomValue();
   const defaultMeaningLanguage = useMeaningLanguageAtomValue();
   const textSize = useTextSizeAtomValue();
@@ -96,88 +120,136 @@ const SlokamDetails = ({
       )}
     >
       {/* Slokam & Meaning */}
-      <div className="grid grid-cols-1 @5xl/slokamDetails:grid-cols-2 gap-4">
-        <div className="flex flex-1 flex-col p-4 rounded-md border">
-          <div className="flex items-center justify-between gap-2 pb-2">
-            <p className="text-muted-foreground">Slokam:</p>
-            <EntityPlaygroundTrigger entityId={slokamId} text={slokam.text} />
-          </div>
-          <ArtSlokamTile
-            model={slokamTile}
-            onBookmarkClicked={(model) =>
-              onBookmarkClicked(mapTileModelToEntity(model))
-            }
-            onEditClicked={
-              onEditClicked
-                ? (model) => onEditClicked(mapTileModelToEntity(model))
-                : (model) => router.push(`/entities/${model.id}/edit`)
-            }
-            onDeleteClicked={
-              onDeleteClicked
-                ? (model) => onDeleteClicked(mapTileModelToEntity(model))
-                : undefined
-            }
-            className="border-none p-0 hover:bg-transparent"
-          />
-        </div>
-        <div className="flex flex-1 flex-col p-4 rounded-md border">
-          <div className="flex items-center justify-between pb-2">
-            <p className="text-muted-foreground">Meaning:</p>
-            <div className="flex flex-wrap justify-end gap-1">
-              {["ITRANS", "SAN", "TEL", "ENG"].map((lang) => (
-                <Button
-                  key={lang}
-                  variant={meaningLanguage === lang ? "default" : "outline"}
-                  size="sm"
-                  className="h-8 px-2.5 text-xs"
-                  onClick={() => setMeaningLanguage(lang)}
+      <div className="grid grid-cols-1 gap-4 @5xl/slokamDetails:grid-cols-2">
+        <ArtSlokamTile
+          model={slokamTile}
+          onBookmarkClicked={(model) =>
+            onBookmarkClicked(mapTileModelToEntity(model))
+          }
+          onEditClicked={
+            onEditClicked
+              ? (model) => onEditClicked(mapTileModelToEntity(model))
+              : (model) => router.push(`/entities/${model.id}/edit`)
+          }
+          onDeleteClicked={
+            onDeleteClicked
+              ? (model) => onDeleteClicked(mapTileModelToEntity(model))
+              : undefined
+          }
+          className="hover:bg-transparent"
+          actions={
+            chapterId && (
+              <Button variant="outline" className="h-10" asChild>
+                <Link
+                  href={`/entities/${chapterId}/read?verse=${slokamId}`}
+                  title="Read on from here"
                 >
-                  {lang}
-                </Button>
-              ))}
-            </div>
+                  <BookOpen className="size-4" /> Read on
+                </Link>
+              </Button>
+            )
+          }
+          menuExtra={
+            <>
+              <DropdownMenuItem onClick={() => setTool("ask")}>
+                <Sparkles /> Ask AI about this verse
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTool("playground")}>
+                <Workflow /> Open in the playground
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTool("fill")}>
+                <WandSparkles /> Fill with AI…
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void invalidateEntities()}>
+                <RefreshCw /> Refresh
+              </DropdownMenuItem>
+            </>
+          }
+        />
+        <section className="flex min-w-0 flex-col rounded-xl border border-border/50 p-4 sm:px-6">
+          <div className="flex items-center justify-between gap-2 pb-2">
+            <h3 className="text-muted-foreground">Meaning</h3>
+            <Select value={meaningLanguage} onValueChange={setMeaningLanguage}>
+              <SelectTrigger
+                className="-mr-2 h-10 w-auto gap-1 border-0 text-muted-foreground shadow-none"
+                aria-label="Language of the meaning"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {LANGUAGES_DDLB.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          <div
-            className={`flex-1 subpixel-antialiased text-${textSize} leading-loose tracking-widest markdown-content`}
-          >
-            <Markdown remarkPlugins={[remarkGfm]}>{slokam.meaning}</Markdown>
-          </div>
-        </div>
+          {slokam.meaning ? (
+            <LongText size={textSize}>{slokam.meaning}</LongText>
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing here yet.</p>
+          )}
+        </section>
       </div>
 
       {/* Commentaries & thoughts, each in its own language */}
-      <EntityAnnotations entityId={slokamId} aiFill={{ isVerse: true }} />
+      <EntityAnnotations entityId={slokamId} />
 
       {/* Notes & Attributes */}
-      <div className="grid grid-cols-1 @5xl/slokamDetails:grid-cols-2 gap-4 pt-6">
-        <div className="flex flex-1 flex-col p-4 rounded-md border overflow-x-auto">
-          <p className="text-muted-foreground pb-2">Notes:</p>
-          <div
-            className={`flex-1 subpixel-antialiased text-${textSize} leading-loose tracking-widest markdown-content`}
-          >
-            <Markdown remarkPlugins={[remarkGfm]}>{slokam.notes}</Markdown>
-          </div>
-        </div>
-        <div className="flex flex-1 flex-col p-4 rounded-md border overflow-x-auto">
-          <p className="text-muted-foreground pb-2">Attributes:</p>
-          <div className="flex flex-col">
-            {slokam.attributes?.map((attr, idx) => (
-              <React.Fragment key={idx}>
-                <div className="pb-2">
-                  <span className="text-muted-foreground text-xl">{attr.key}</span>
-                </div>
-                <div
-                  className={`flex-1 subpixel-antialiased text-${textSize} leading-loose tracking-widest markdown-content`}
-                >
-                  <Markdown remarkPlugins={[remarkGfm]}>{attr.value}</Markdown>
-                </div>
-              </React.Fragment>
+      <div className="grid grid-cols-1 gap-4 empty:hidden @5xl/slokamDetails:grid-cols-2">
+        {slokam.notes && (
+          <section className="min-w-0 overflow-x-auto rounded-xl border border-border/50 p-4 sm:px-6">
+            <h3 className="pb-2 text-muted-foreground">Notes</h3>
+            <LongText size={textSize}>{slokam.notes}</LongText>
+          </section>
+        )}
+        {!!slokam.attributes?.length && (
+          <section className="min-w-0 overflow-x-auto rounded-xl border border-border/50 p-4 sm:px-6">
+            <h3 className="pb-2 text-muted-foreground">Attributes</h3>
+            {slokam.attributes.map((attr, idx) => (
+              <div key={idx} className="pb-2">
+                <p className="text-sm text-muted-foreground">{attr.key}</p>
+                <LongText size={textSize}>{attr.value}</LongText>
+              </div>
             ))}
-          </div>
-        </div>
+          </section>
+        )}
       </div>
+
+      <AskAISheet
+        // a question belongs to the verse it was asked about
+        key={slokamId}
+        scopeId={slokamId}
+        scopeLabel="this verse"
+        open={tool === "ask"}
+        onOpenChange={(open) => setTool(open ? "ask" : null)}
+      />
+      <EntityPlayground
+        key={`playground-${slokamId}`}
+        entityId={slokamId}
+        text={slokam.text}
+        open={tool === "playground"}
+        onOpenChange={(open) => setTool(open ? "playground" : null)}
+      />
+      {tool === "fill" && (
+        <AiFillDialog
+          entityId={slokamId}
+          isVerse
+          open
+          onOpenChange={(open) => setTool(open ? "fill" : null)}
+        />
+      )}
     </div>
   );
 };
+
+const LongText = ({ size, children }: { size: string; children: string }) => (
+  <div
+    className={`subpixel-antialiased text-${size} leading-relaxed markdown-content`}
+  >
+    <Markdown remarkPlugins={[remarkGfm]}>{children}</Markdown>
+  </div>
+);
 
 export default SlokamDetails;

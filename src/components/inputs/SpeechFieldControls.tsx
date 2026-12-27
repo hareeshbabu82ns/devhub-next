@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAudioPlayerContext } from "react-use-audio-player";
 import { ChevronDown, Mic, Square, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -22,9 +21,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useDictation } from "@/components/features/ai/use-dictation";
 import {
   useReadAloud,
-  type ReadingOptions,
+  type ReadingOnOptions,
 } from "@/components/features/ai/use-read-aloud";
 import { useSpeechSettings } from "@/components/features/ai/use-speech-settings";
+import { usePlayback } from "@/hooks/use-audio-queue";
 import { speechLangForApp, speechSpeedLabel } from "@/lib/audio/speech-options";
 import { setFieldValue, type TextField } from "@/lib/dom/field-value";
 import {
@@ -67,7 +67,7 @@ export function useSpeakText() {
   const servers = useSpeechServers();
   const [settings, updateSettings] = useSpeechSettings();
   const reader = useReadAloud(settings, servers.speak);
-  const player = useAudioPlayerContext();
+  const player = usePlayback();
   const { error, notice } = reader;
   useEffect(() => {
     if (error) toast.error(error);
@@ -75,29 +75,30 @@ export function useSpeakText() {
   useEffect(() => {
     if (notice) toast.info(notice);
   }, [notice]);
+  /** Lets audio start later on and quiets the music player. */
+  const takeTurn = () => {
+    reader.prime();
+    if (player.isPlaying) player.pause();
+  };
   return {
     ...reader,
     servers,
     settings,
     updateSettings,
-    /** Call from a click: lets audio start and quiets the music player. */
-    say: (
-      key: string,
-      text: string,
-      language?: string,
-      options: ReadingOptions = {},
-    ) => {
-      reader.prime();
-      if (player.isPlaying) player.pause();
-      const { next } = options;
-      return reader.speak(key, speakableText(text, language), {
+    /** Call from a click, or the browser may not let it speak. */
+    say: (key: string, text: string, language?: string) => {
+      takeTurn();
+      return reader.speak(key, speakableText(text, language));
+    },
+    /** Reads text after text with this device's voice; also from a click. */
+    sayOn: ({ next, ...options }: ReadingOnOptions, language?: string) => {
+      takeTurn();
+      return reader.readOn({
         ...options,
-        next:
-          next &&
-          (() => {
-            const item = next();
-            return item && { ...item, text: speakableText(item.text, language) };
-          }),
+        next: () => {
+          const item = next();
+          return item && { ...item, text: speakableText(item.text, language) };
+        },
       });
     },
   };

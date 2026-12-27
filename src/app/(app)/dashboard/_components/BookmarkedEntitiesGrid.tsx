@@ -24,9 +24,7 @@ import { useRouter } from "next/navigation";
 import { ENTITY_TYPES_CHILDREN, QUERY_STALE_TIME_LONG } from "@/lib/constants";
 import { bookmarkEntity } from "../../entities/actions";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Icons } from "@/components/utils/icons";
-import PaginationDDLB from "@/components/blocks/SimplePaginationDDLB";
+import ListFooter from "./ListFooter";
 import {
   useLanguageAtomValue,
   useQueryLimitAtomValue,
@@ -65,7 +63,7 @@ const BookmarkedEntitiesGrid: React.FC<BookmarkedEntitiesGridProps> = ({
     },
   });
 
-  const { data, isFetching, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["bookmarkedEntities", { language, limit, offset: page }],
     queryFn: async () => {
       const entities = await fetchBookmarkedEntities({
@@ -149,31 +147,6 @@ const BookmarkedEntitiesGrid: React.FC<BookmarkedEntitiesGridProps> = ({
           `Showing ${data.results?.length || 0} of ${data.total || 0} bookmarked items`}
       </div>
 
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h3 className="text-lg font-semibold"></h3>
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          <div className="order-last sm:order-0">
-            <PaginationDDLB
-              totalCount={data?.total || 0}
-              limit={limit}
-              page={currentPage}
-              onFwdClick={onFwdAction}
-              onBackClick={onBackAction}
-              onPageChange={paginatePageChangeAction}
-            />
-          </div>
-          <Button
-            onClick={() => refetch()}
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Refresh bookmarks"
-          >
-            <Icons.refresh className="size-4" />
-          </Button>
-        </div>
-      </div>
-
       {isLoading && <EntityGridSkeleton count={limit} />}
       {error && <SimpleAlert title={error.message} />}
 
@@ -200,6 +173,18 @@ const BookmarkedEntitiesGrid: React.FC<BookmarkedEntitiesGridProps> = ({
             />
           ))}
         </div>
+      )}
+
+      {!!data?.total && (
+        <ListFooter
+          onRefresh={() => void refetch()}
+          totalCount={data.total}
+          limit={limit}
+          page={currentPage}
+          onFwdClick={onFwdAction}
+          onBackClick={onBackAction}
+          onPageChange={paginatePageChangeAction}
+        />
       )}
     </div>
   );

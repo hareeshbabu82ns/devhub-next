@@ -7,7 +7,6 @@ import {
 } from "@/components/ui/sheet";
 import Link from "next/link";
 import { memo, useCallback, useEffect, useRef } from "react";
-import { useAudioPlayerContext } from "react-use-audio-player";
 import { MdOutlineFeaturedPlayList as PlaylistIcon } from "react-icons/md";
 import {
   BookOpenText,
@@ -15,7 +14,7 @@ import {
   PlayCircle as PlayIcon,
   X as RemoveIcon,
 } from "lucide-react";
-import { useAudioQueue } from "@/hooks/use-audio-queue";
+import { useAudioQueue, usePlayback } from "@/hooks/use-audio-queue";
 import { usePlaylistSheet } from "@/hooks/use-playlist-sheet";
 import { currentTrack, Track } from "@/lib/audio/queue";
 import { cn } from "@/lib/utils";
@@ -33,7 +32,7 @@ import AudioPlayExtrasBar from "./AudioPlayExtrasBar";
 export function PlaylistSheet() {
   const { isOpen, setIsOpen } = usePlaylistSheet();
   const [queue, dispatch] = useAudioQueue();
-  const { isPlaying, play, pause } = useAudioPlayerContext();
+  const { isPlaying, play, pause } = usePlayback();
   const current = currentTrack(queue);
   const songCount = queue.tracks.length;
   const listRef = useRef<HTMLDivElement>(null);

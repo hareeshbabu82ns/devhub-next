@@ -1,5 +1,4 @@
-import React, { useCallback } from "react";
-import { useAudioPlayerContext } from "react-use-audio-player";
+import React from "react";
 import AudioSeekBar from "./AudioSeekBar";
 import AudioTimeLabel from "./AudioTimeLabel";
 import AudioVolumeControl from "./AudioVolumeControl";
@@ -7,7 +6,11 @@ import { FaRunning } from "react-icons/fa";
 import { cn } from "@/lib/utils";
 import { Separator } from "../ui/separator";
 import { Slider } from "../ui/slider";
-import { useCurrentTrack } from "@/hooks/use-audio-queue";
+import {
+  PLAYBACK_RATES,
+  useCurrentTrack,
+  usePlaybackRate,
+} from "@/hooks/use-audio-queue";
 
 interface AudioPlayExtrasBarProps {
   className?: string;
@@ -20,16 +23,8 @@ interface AudioPlayExtrasBarProps {
  * time display, volume, and playback speed
  */
 const AudioPlayExtrasBar = React.memo( ( { className, isSidebar, hideSongName }: AudioPlayExtrasBarProps ) => {
-  const { setRate, rate } = useAudioPlayerContext();
+  const [ rate, setRate ] = usePlaybackRate();
   const track = useCurrentTrack();
-
-  // Optimize rate change handler
-  const handleRateChange = useCallback( ( range: number ) => {
-    setRate( range );
-  }, [ setRate ] );
-  // const handleRateChange = useCallback( ( e: React.ChangeEvent<HTMLSelectElement> ) => {
-  //   setRate( Number( e.target.value ) );
-  // }, [ setRate ] );
 
   const displayName = track?.title ?? "Nothing playing";
   const src = track?.subtitle;
@@ -61,8 +56,8 @@ const AudioPlayExtrasBar = React.memo( ( { className, isSidebar, hideSongName }:
           <div className="flex flex-row gap-3 items-center">
             <FaRunning className="size-3 text-muted-foreground" />
             <Slider value={[ rate ]}
-              onValueChange={( r ) => handleRateChange( r[ 0 ] )}
-              min={0.5}
+              onValueChange={( r ) => setRate( r[ 0 ] )}
+              min={PLAYBACK_RATES[0]}
               max={2}
               step={0.25}
               defaultValue={[ 1 ]}
@@ -110,8 +105,8 @@ const AudioPlayExtrasBar = React.memo( ( { className, isSidebar, hideSongName }:
         <div className="flex flex-row gap-3 items-center">
           <FaRunning className="size-4 text-muted-foreground" />
           <Slider value={[ rate ]}
-            onValueChange={( r ) => handleRateChange( r[ 0 ] )}
-            min={0.5}
+            onValueChange={( r ) => setRate( r[ 0 ] )}
+            min={PLAYBACK_RATES[0]}
             max={2}
             step={0.25}
             defaultValue={[ 1 ]}

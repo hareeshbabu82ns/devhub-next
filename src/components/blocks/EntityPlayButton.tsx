@@ -35,7 +35,7 @@ export default function EntityPlayButton({
   label = "this",
 }: {
   entityId: string;
-  /** What is being played, for the tooltips: "chapter", "book"… */
+  /** What is being played, for the tooltip: "chapter", "book"… */
   label?: string;
 }) {
   const playEntity = usePlayEntity();
@@ -66,18 +66,18 @@ export default function EntityPlayButton({
   const nothing = !!audio && !audio.own && audio.tracks.length === 0;
 
   return (
-    <div className="flex">
+    <div className="flex min-w-0">
       <Button
         type="button"
         variant="outline"
-        size="icon"
-        className="rounded-r-none"
+        className="h-11 min-w-0 flex-1 rounded-r-none px-4"
         disabled={busy}
         onClick={() => run("play")}
         title={`Play ${label}`}
-        aria-label={`Play ${label}`}
+        aria-label={`Listen to this ${label}`}
       >
         {busy ? <Spinner className="size-4" /> : <Play className="size-4" />}
+        Listen
       </Button>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
@@ -85,7 +85,7 @@ export default function EntityPlayButton({
             type="button"
             variant="outline"
             size="icon"
-            className="-ml-px w-7 rounded-l-none"
+            className="-ml-px h-11 w-9 shrink-0 rounded-l-none"
             aria-label="More ways to play"
             title="More ways to play"
           >
