@@ -1,19 +1,13 @@
 /** Symbols, objects, people, animals and places: each without and with a background. */
-import { FIRST_MD, MIDJOURNEY_NO, NEGATIVE, NOT_DULL, NO_TEXT, anchor, capital, contents, fence, first, midjourney, writeSet } from "./shared.mjs";
+import {
+  ALONE, ALONE_PLACE, FIRST_MD, HAIRLINES, MIDJOURNEY_NO, NEGATIVE, NOT_DULL, NO_TEXT, PAINTED, anchor, capital, contents, fence, first, midjourney, withSign, writeSet,
+} from "./shared.mjs";
 import { SYMBOL_GROUPS } from "./symbols.mjs";
 
 const ITEMS = SYMBOL_GROUPS.flatMap((g) => g.items);
 
-const ALONE =
-  "one single subject on its own, whole, centred and filling about 80% of a square picture, with clean, crisp edges; a fully transparent background (if that is not possible, one flat mid-grey background that is easy to remove); nothing else in the picture: no ground, scenery, halo or cast shadow";
-const ALONE_PLACE = ALONE.replace(
-  "no ground, scenery, halo or cast shadow",
-  "only the small piece of ground or water it stands on, cut out cleanly like a model, with no sky, distance or halo",
-);
 const PLATE = "a landscape 3:2 plate with the subject as the one clear focus in the centre";
 const BODY = "classical Indian proportions, modestly draped, each hand well formed, exactly the hands and arms named above and no others";
-const PAINTED =
-  "a richly hand-coloured copperplate engraving with gold leaf, in the glowing jewel tones of a South Indian temple painting; vivid, saturated colour laid over fine engraved hatching that stays visible; burnished gold (#c9a45c to #f0d68a) on metal, jewels and outlines";
 
 const STYLES = {
   vivid: {
@@ -23,7 +17,7 @@ const STYLES = {
     look: "richly coloured engravings with gold leaf",
     suffix: "",
     alone: `${PAINTED}; ${ALONE}`,
-    scene: `${PAINTED}; warm light on the subject so its colours glow; the surroundings in deep, rich colours, a little darker and softer than the subject, fading to black (#0b0a08) at the edges; a quiet overlay of sacred geometry in thin gold hairlines (concentric circles, meridian arcs, radial rays, small stars, dotted constellations joined by fine lines); ${PLATE}; museum quality, reverent, timeless`,
+    scene: `${PAINTED}; warm light on the subject so its colours glow; the surroundings in deep, rich colours, a little darker and softer than the subject, fading to black (#0b0a08) at the edges; ${HAIRLINES}; ${PLATE}; museum quality, reverent, timeless`,
     negative: NEGATIVE + NOT_DULL.negative,
     midjourneyNo: MIDJOURNEY_NO + NOT_DULL.midjourney,
     colourField: "colours",
@@ -53,9 +47,7 @@ function buildPair(s, group, item) {
     const style = (scene ? s.scene : item.place ? s.alone.replace(ALONE, ALONE_PLACE) : s.alone) + (item.person ? `; ${BODY}` : "");
     const subject = `${capital(item.subject)}.${scene ? ` Setting: ${item.setting}.` : ""}`;
     const body = s.prompt(subject, style, colour);
-    // a written sign can't be drawn by a tool that is told to avoid letters
-    const negative = item.sign ? s.negative.replace("text, letters, words, numerals, script, calligraphy, ", "") : s.negative;
-    const no = item.sign ? s.midjourneyNo.replace("text, letters, ", "") : s.midjourneyNo;
+    const { negative, no } = item.sign ? withSign(s.negative, s.midjourneyNo) : { negative: s.negative, no: s.midjourneyNo };
     const [aspect, size] = scene ? ["3:2", "1536x1024"] : ["1:1", "1024x1024"];
     return {
       group: group.id,

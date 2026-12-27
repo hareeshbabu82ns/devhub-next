@@ -12,6 +12,8 @@ For 69 Hindu gods, and for a prompt that redraws a picture of your own, there ar
 [colourful](visvarupa-god-image-prompts.md), and [gold accent](visvarupa-god-image-prompts-gold-accent.md), which matches this set.
 Symbols and sacred objects, such as Om, tridents, palm-leaf manuscripts and sages, come without and with a background, in the same
 two styles: [colourful](visvarupa-symbol-image-prompts.md) and [gold accent](visvarupa-symbol-image-prompts-gold-accent.md).
+The app's logo and icons, and the pictures outside the Canon, have their own guide:
+[colourful](visvarupa-app-image-prompts.md) and [gold accent](visvarupa-app-image-prompts-gold-accent.md).
 
 ## The style
 

@@ -161,7 +161,8 @@ docs/, specs/              guides and feature specs
 More guides: [Panchangam](docs/panchangam-architecture.md), [fonts](docs/indian-fonts-usage.md),
 [typing Indian scripts](docs/webime-customization.md), [tests](docs/testing-setup.md),
 [Canon images](docs/visvarupa-image-prompts.md),
-images of the gods [in colour](docs/visvarupa-god-image-prompts.md) and
+the logo and the app's own pictures [in colour](docs/visvarupa-app-image-prompts.md) and
+[in gold](docs/visvarupa-app-image-prompts-gold-accent.md), images of the gods [in colour](docs/visvarupa-god-image-prompts.md) and
 [in gold](docs/visvarupa-god-image-prompts-gold-accent.md), images of symbols and sacred objects
 [in colour](docs/visvarupa-symbol-image-prompts.md) and [in gold](docs/visvarupa-symbol-image-prompts-gold-accent.md).
 
