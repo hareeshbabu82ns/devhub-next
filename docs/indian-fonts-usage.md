@@ -8,7 +8,7 @@ DevHub includes the following fonts:
 
 - **Inter**: Default sans-serif font for Latin text
 - **Mandali**: Google font optimized for Telugu script
-- **Shobhika**: Special font for Sanskrit and Telugu scripts with proper ligatures
+- **Tiro Devanagari Sanskrit**: Google font for Sanskrit, with its conjuncts
 - **JetBrains Mono**: Monospace font for code snippets
 
 ## Using the Telugu Font (Mandali)
@@ -51,53 +51,27 @@ export default function MyComponent() {
 
 This approach gives you more flexibility in terms of HTML elements.
 
-## Using the Shobhika Font
+## Using the Sanskrit Font (Tiro Devanagari Sanskrit)
 
-Shobhika is a special font designed for Sanskrit texts with proper Devanagari rendering. It also works well for Telugu. It supports correct ligatures and special characters in both scripts.
-
-### 1. Using the ShobhikaText Component
-
-```tsx
-import { ShobhikaText } from "@/components/ui/shobhika-text";
-
-export default function MyComponent() {
-  return (
-    <div>
-      <h1>My Component</h1>
-      <ShobhikaText>नमस्कारः (Hello in Sanskrit)</ShobhikaText>
-
-      {/* With bold text */}
-      <ShobhikaText bold>वेदाहमेतं पुरुषं महान्तम्</ShobhikaText>
-
-      {/* Telugu text with Shobhika */}
-      <ShobhikaText>నమస్కారం</ShobhikaText>
-    </div>
-  );
-}
-```
-
-The `ShobhikaText` component includes an optional `bold` prop to use the bold variant of the font.
-
-### 2. Using the Tailwind CSS Class
+Use the `font-deva` class:
 
 ```tsx
 export default function MyComponent() {
   return (
     <div>
       <h1>My Component</h1>
-      <p className="font-shobhika">नमस्कारः (Hello in Sanskrit)</p>
-
-      {/* With bold styling */}
-      <p className="font-shobhika font-bold">वेदाहमेतं पुरुषं महान्तम्</p>
+      <p className="font-deva">नमस्कारः (Hello in Sanskrit)</p>
     </div>
   );
 }
 ```
+
+The older `font-shobhika` class and the `ShobhikaText` component show the same font. They are named after Shobhika, which the app does not include. The font has one weight (400).
 
 ## When to Use Each Font
 
 - **Mandali (Telugu Font)**: Best for Telugu content that doesn't need complex ligatures. Lighter weight.
-- **Shobhika**: Ideal for Sanskrit texts with complex ligatures and when you need proper rendering of conjunct consonants. Also excellent for Telugu texts that require more traditional typography.
+- **Tiro Devanagari Sanskrit**: For Sanskrit and other Devanagari text. It has no Telugu letters.
 
 ## Example
 
@@ -115,16 +89,5 @@ The fonts are configured in the following files:
 ## Technical Details
 
 - The Telugu font (Mandali) is loaded using Next.js's built-in Google Fonts integration
-- The Shobhika font is loaded as a local font using Next.js's `next/font/local` API
+- The Sanskrit font (Tiro Devanagari Sanskrit) is loaded the same way
 - Both fonts are set up with CSS variables that can be accessed via Tailwind CSS classes
-
-## Installing Shobhika Font
-
-- https://github.com/Sandhi-IITBombay/Shobhika/releases/download/v1.05/Shobhika-1.05.zip
-
-```sh
-mkdir -p ./public/fonts/shobhika
-cd ./public/fonts/shobhika
-curl -L -o Shobhika-Regular.otf "https://github.com/Sandhi-IITBombay/Shobhika/raw/master/Fonts/Shobhika-Regular.otf"
-curl -L -o Shobhika-Bold.otf "https://github.com/Sandhi-IITBombay/Shobhika/raw/master/Fonts/Shobhika-Bold.otf"
-```

@@ -15,7 +15,6 @@ const config: Config = {
         sans: ["var(--font-sans)"],
         mono: ["var(--font-mono)"],
         telugu: ["var(--font-telugu)"],
-        shobhika: ["var(--font-shobhika)"],
       },
     },
   },

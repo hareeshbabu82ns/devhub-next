@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "./fonts.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -401,7 +400,7 @@ html {
   h2,
   .font-display {
     font-family:
-      var(--font-display), var(--font-deva), var(--font-telugu), "Shobhika", Georgia, serif;
+      var(--font-display), var(--font-deva), var(--font-telugu), Georgia, serif;
     font-weight: 500;
     letter-spacing: 0.005em;
   }
@@ -411,7 +410,7 @@ html {
   }
 
   .font-deva {
-    font-family: var(--font-deva), "Shobhika", serif;
+    font-family: var(--font-deva), serif;
   }
 }
 
@@ -740,7 +739,7 @@ html[data-reader-focus] [data-variant="inset"][data-side] {
   font-family: var(--font-telugu);
 }
 
-/* Shobhika Font Utilities */
+/* Sanskrit in lists and editors: the same face as .font-deva */
 .font-shobhika {
-  font-family: "Shobhika", serif;
+  font-family: var(--font-deva), serif;
 }

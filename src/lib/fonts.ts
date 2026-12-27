@@ -13,7 +13,7 @@ import {
  *   serif    Source Serif 4     — reading text (.font-serif, verses' English)
  *   sans     Inter              — interface
  *   mono     IBM Plex Mono      — verse addresses, ids, code
- *   deva     Tiro Devanagari    — Sanskrit (.font-deva); Shobhika stays for editors
+ *   deva     Tiro Devanagari    — Sanskrit (.font-deva, .font-shobhika)
  *   telugu   Mandali
  */
 

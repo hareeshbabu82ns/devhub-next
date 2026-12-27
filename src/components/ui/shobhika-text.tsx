@@ -8,9 +8,8 @@ interface ShobhikaTextProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 /**
- * A component for rendering text in Shobhika font
- * Shobhika is a Unicode font that supports Sanskrit and Telugu scripts
- * It's specifically designed for Devanagari and other Indic scripts
+ * Sanskrit text in the app's Devanagari face, Tiro Devanagari Sanskrit.
+ * The name is from the Shobhika font, which the app does not include.
  */
 export function ShobhikaText({
   children,
