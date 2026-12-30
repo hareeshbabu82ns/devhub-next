@@ -52,6 +52,7 @@
     "file-saver": "^2.0.5",
     "graphology": "^0.26.0",
     "graphology-communities-louvain": "^2.0.2",
+    "htmlparser2": "^10.1.0",
     "input-otp": "^1.5.0",
     "jotai": "^3.0.2",
     "jspdf": "^4.2.1",
@@ -131,7 +132,10 @@
       "magic-string": "^0.30.21",
       "@indic-transliteration/sanscript>toml": "^5.0.1",
       "@prisma/config>deepmerge-ts": "^8.0.2",
-      "@prisma/config>effect": "^3.22.1"
+      "@prisma/config>effect": "^3.22.1",
+      "glob@13": "^14.0.6",
+      "test-exclude>glob": "^14.0.6",
+      "test-exclude>minimatch": "^11.0.14"
     }
   }
 }
