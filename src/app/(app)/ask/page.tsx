@@ -1,6 +1,9 @@
+import Link from "next/link";
+import { ClipboardCheck } from "lucide-react";
 import AskAIChat from "@/components/features/ai/AskAIChat";
 import RagIndexTrigger from "@/components/features/ai/RagIndexTrigger";
 import { PageHeader } from "@/components/shared/page-header";
+import { Button } from "@/components/ui/button";
 
 export const metadata = { title: "Ask AI" };
 
@@ -19,7 +22,17 @@ export default async function AskPage({
         rule
         eyebrow="Assistant"
         title="Ask AI"
-        actions={<RagIndexTrigger scopeId={null} />}
+        actions={
+          <>
+            <Button variant="outline" size="sm" className="gap-1.5" asChild>
+              <Link href="/ask/review">
+                <ClipboardCheck className="size-4" />
+                Review Queue
+              </Link>
+            </Button>
+            <RagIndexTrigger scopeId={null} />
+          </>
+        }
       />
       <AskAIChat draft={initialDraft} />
     </div>

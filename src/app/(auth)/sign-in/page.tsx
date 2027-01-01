@@ -258,6 +258,11 @@ export default function SignInPage() {
         </TabsContent>
 
         <TabsContent value="magic-link" className="space-y-4">
+          <p className="text-xs text-muted-foreground">
+            Forgot your password? A one-time email link signs you in without it.
+            To get a new password, ask an administrator to reset it: changing it
+            yourself needs the old one.
+          </p>
           <div className="grid gap-4">
             <div className="flex flex-row gap-2">
               <div className="grid grow gap-2">

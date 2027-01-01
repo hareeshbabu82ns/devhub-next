@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
 import { canonRead, packOfCorpus } from "@/lib/visvarupa/canon";
 import { listPackSlugs } from "@/lib/visvarupa/reader";
 import { CanonArt } from "@/components/features/canon/CanonArt";
@@ -15,6 +16,20 @@ export default async function CanonReader({ params }: { params: Promise<{ pack: 
   const r = await canonRead(pack, corpus, unitPath).catch(() => null);
   if (!r) notFound();
   const corpusPack = Object.fromEntries(packOfCorpus());
+
+  // Bridge to the Library when this Canon unit has been imported into MongoDB
+  const sampleLoci = r.verses.slice(0, 12).map((v) => v.locus);
+  const mappedFirst = sampleLoci.length
+    ? await db.visvarupaLocus
+        .findFirst({
+          where: { locus: { in: sampleLoci } },
+          select: { entityId: true },
+        })
+        .catch(() => null)
+    : null;
+  const libraryReadHref = mappedFirst
+    ? `/entities/${mappedFirst.entityId}/read`
+    : null;
   const nav = (path: string | null, label: string) =>
     path ? (
       <Link href={`/universe/canon/${pack}/read/${corpus}/${encodeURIComponent(path)}`} className="cn-chip">
@@ -41,8 +56,17 @@ export default async function CanonReader({ params }: { params: Promise<{ pack: 
         </div>
       </header>
 
-      <div className="mt-4 flex items-center justify-between gap-3 text-sm">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
         {nav(r.prev, "←")}
+        {libraryReadHref ? (
+          <Link href={libraryReadHref} className="cn-chip" style={{ borderColor: "var(--cn-gilt-line)", color: "var(--cn-gilt)" }}>
+            Open in Library Reader &amp; Audio →
+          </Link>
+        ) : (
+          <Link href={`/scraper?section=visvarupa`} className="cn-chip">
+            Import pack for Reader, Audio &amp; AI →
+          </Link>
+        )}
         {nav(r.next, "→")}
       </div>
 

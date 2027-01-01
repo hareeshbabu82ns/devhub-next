@@ -19,12 +19,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import {
   READER_SIZE,
   READER_WIDTHS,
   type ReaderSettings,
 } from "@/hooks/use-reader-settings";
+import type { OfflinePackControls } from "@/hooks/use-offline-pack";
 import {
   LANGUAGE_MEANING_SELECT_KEY,
   LANGUAGE_SELECT_KEY,
@@ -43,12 +45,13 @@ const KEYS = [
   ["F", "Focus"],
 ];
 
-/** How the text looks, what is shown with it and who reads it aloud. */
+/** How the text looks, who reads it aloud and whether it is kept offline. */
 export default function ReaderSettingsButton({
   settings,
   onChange,
   language,
   canChooseVoice,
+  offline,
 }: {
   settings: ReaderSettings;
   onChange: (patch: Partial<ReaderSettings>) => void;
@@ -56,8 +59,12 @@ export default function ReaderSettingsButton({
   language: string;
   /** There is a speech server to choose a voice from */
   canChooseVoice: boolean;
+  offline: OfflinePackControls;
 }) {
-  const toggle = (key: "meaning" | "centered" | "follow", label: string) => (
+  const toggle = (
+    key: "meaning" | "centered" | "follow" | "bilingualAudio",
+    label: string,
+  ) => (
     <Row label={label} htmlFor={`reader-${key}`}>
       <Switch
         id={`reader-${key}`}
@@ -160,6 +167,12 @@ export default function ReaderSettingsButton({
 
         <Section title="Listening">
           {toggle("follow", "Scroll with the audio")}
+          {toggle("bilingualAudio", "Speak meaning after verse")}
+          {settings.bilingualAudio && (
+            <p className="text-xs text-muted-foreground">
+              Uses device voice to read each verse followed by its meaning.
+            </p>
+          )}
           {canChooseVoice && (
             <>
               <p className="text-xs text-muted-foreground">
@@ -171,6 +184,27 @@ export default function ReaderSettingsButton({
             </>
           )}
         </Section>
+
+        {offline.supported && (
+          <Section title="Offline">
+            <Row label="Keep on this device" htmlFor="reader-offline">
+              <span className="flex items-center gap-2">
+                {offline.busy && <Spinner className="size-4" />}
+                <Switch
+                  id="reader-offline"
+                  checked={offline.saved}
+                  disabled={offline.busy || (offline.tooLong && !offline.saved)}
+                  onCheckedChange={(on) => void offline.setKept(on)}
+                />
+              </span>
+            </Row>
+            <p className="text-xs text-muted-foreground">
+              {offline.tooLong
+                ? "This is too long to keep whole. Open one of its chapters to keep that."
+                : "To read and listen here without a connection."}
+            </p>
+          </Section>
+        )}
 
         <section className="hidden p-4 md:block">
           <h3 className="text-eyebrow pb-3">Keys</h3>

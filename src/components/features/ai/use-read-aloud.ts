@@ -45,7 +45,15 @@ export function useBrowserVoices() {
 let stopActive: (() => void) | null = null;
 
 /** Something to read; `key` says what is being read on the page. */
-export type ReadingItem = { key: string; text: string };
+export type ReadingItem = {
+  key: string;
+  text: string;
+  /**
+   * Read right after `text`, in a voice of its own: a translation is in
+   * another language, and is never turned into the script of the text.
+   */
+  then?: string;
+};
 
 /** What is being read: pieces can still be added while it plays. */
 type Session = {
@@ -287,7 +295,8 @@ export function useReadAloud(
       try {
         for (let item = next(); item; item = next()) {
           setSpeakingKey(item.key);
-          await speakBrowser(piecesOf(item.text), run, rate());
+          const pieces = [item.text, item.then ?? ""].flatMap(piecesOf);
+          await speakBrowser(pieces, run, rate());
           if (active()) await new Promise((r) => setTimeout(r, gap * 1000));
           if (!active()) return;
         }

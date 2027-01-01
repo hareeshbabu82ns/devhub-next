@@ -19,6 +19,8 @@ export type ReaderSettings = {
   meaning: boolean;
   /** Scroll along with what is playing */
   follow: boolean;
+  /** Speak each verse's meaning after reading the verse aloud */
+  bilingualAudio: boolean;
   /** The list of chapters beside the text, where there is room */
   contents: boolean;
 };
@@ -33,6 +35,7 @@ const DEFAULTS: ReaderSettings = {
   secondScript: "",
   meaning: true,
   follow: true,
+  bilingualAudio: false,
   contents: true,
 };
 

@@ -8,6 +8,8 @@ import {
   usePlayback,
   usePlaybackRate,
 } from "@/hooks/use-audio-queue";
+import { sleepTimerAtom } from "@/hooks/use-sleep-timer";
+import { useAtom } from "jotai";
 import { audioFormat, currentTrack, PersistedQueue } from "@/lib/audio/queue";
 import {
   LS_AUDIO_PLAYER_VOLUME,
@@ -59,6 +61,7 @@ export default function AudioEngine() {
   const [queue, dispatch] = useAudioQueue();
   const { play, pause, isPlaying } = usePlayback();
   const [rate] = usePlaybackRate();
+  const [sleepTimer, setSleepTimer] = useAtom(sleepTimerAtom);
   const current = currentTrack(queue);
   useRecordAhead();
 
@@ -70,6 +73,8 @@ export default function AudioEngine() {
   queueRef.current = queue;
   const rateRef = useRef(rate);
   rateRef.current = rate;
+  const sleepTimerRef = useRef(sleepTimer);
+  sleepTimerRef.current = sleepTimer;
 
   const loadedSrc = useRef<string | null>(null);
   const failedSrc = useRef<string | null>(null);
@@ -103,10 +108,36 @@ export default function AudioEngine() {
       tracks: queue.tracks,
       index: queue.index,
       repeat: queue.repeat,
+      repeatTarget: queue.repeatTarget,
+      repeatForCount: queue.repeatForCount,
       source: queue.source,
     };
     writeJson(LS_AUDIO_QUEUE, saved);
-  }, [hydrated, queue.tracks, queue.index, queue.repeat, queue.source]);
+  }, [
+    hydrated,
+    queue.tracks,
+    queue.index,
+    queue.repeat,
+    queue.repeatTarget,
+    queue.repeatForCount,
+    queue.source,
+  ]);
+
+  // Enforce sleep timer duration even when navigating between pages
+  useEffect(() => {
+    if (sleepTimer.mode !== "duration") return;
+    const check = () => {
+      if (Date.now() >= sleepTimer.endsAt) {
+        playerRef.current.pause();
+        dispatch({ type: "hold" });
+        setSleepTimer({ mode: "off" });
+        toast.info("Sleep timer ended — playback paused");
+      }
+    };
+    check();
+    const id = window.setInterval(check, 1000);
+    return () => window.clearInterval(id);
+  }, [sleepTimer, dispatch, setSleepTimer]);
 
   // load / start whatever the queue points at; what has to wait is loaded
   // now and started below
@@ -153,9 +184,17 @@ export default function AudioEngine() {
       onload: () => {
         if (resumeAt > 0) playerRef.current.seek(resumeAt);
       },
-      onend: () => dispatch({ type: "ended" }),
+      onend: () => {
+        if (sleepTimerRef.current.mode === "end-of-track") {
+          setSleepTimer({ mode: "off" });
+          dispatch({ type: "hold" });
+          toast.info("Sleep timer ended — track finished");
+          return;
+        }
+        dispatch({ type: "ended" });
+      },
     });
-  }, [src, queue.playToken, dispatch]);
+  }, [src, queue.playToken, dispatch, setSleepTimer]);
 
   // start what had to wait, once it is recorded and the gap is over. Howler
   // never gets to a play() that comes before the file is ready.

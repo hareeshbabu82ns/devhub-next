@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useAudioPlayerContext } from "react-use-audio-player";
-import { currentTrack, hasNext, hasPrev } from "@/lib/audio/queue";
+import { currentTrack, hasNext, hasPrev, roundFinished } from "@/lib/audio/queue";
 import { useAudioQueue, usePlayback } from "./use-audio-queue";
 
 /** "Previous" restarts the track once it is further in than this (seconds). */
@@ -46,6 +46,16 @@ export function useAudioControls() {
     [dispatch],
   );
 
+  const handleSetRepeatTarget = useCallback(
+    (target: number | null) => dispatch({ type: "setRepeatTarget", target }),
+    [dispatch],
+  );
+
+  const handleResetRepeatCount = useCallback(
+    () => dispatch({ type: "resetRepeatCount" }),
+    [dispatch],
+  );
+
   const handleClearPlaylist = useCallback(
     () => dispatch({ type: "clear" }),
     [dispatch],
@@ -63,12 +73,17 @@ export function useAudioControls() {
     canGoPrevious: hasSongs && (hasPrev(queue) || queue.index === 0),
     hasSongs,
     repeat: queue.repeat,
+    repeatTarget: queue.repeatTarget,
+    // a complete round shows as such until the next one is being played
+    repeatDone: isPlaying && roundFinished(queue) ? 0 : queue.repeatDone,
 
     handlePlayPause,
     handleNext,
     handlePrevious,
     handleSeekRelative,
     handleCycleRepeat,
+    handleSetRepeatTarget,
+    handleResetRepeatCount,
     handleClearPlaylist,
   };
 }

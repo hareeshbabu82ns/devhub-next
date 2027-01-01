@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Mic,
   Orbit,
+  Play,
   Plus,
   SendHorizontal,
   Square,
@@ -18,11 +19,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { usePlayEntity } from "@/hooks/use-audio-queue";
+import { usePanchangamPlaceAtomValue } from "@/hooks/use-config";
 import { cn } from "@/lib/utils";
 import { entityChildTypes } from "@/lib/entity-types";
-import type { AskEvent, AskSource } from "@/lib/ai/ask";
+import type { AskAction, AskEvent, AskSource } from "@/lib/ai/ask";
 import { CONCEPT_SOURCE_TYPE } from "@/lib/ai/rag/text";
-import type { AiChatTurn as Turn } from "@/lib/ai/chats";
+import type { AiChatTurn } from "@/lib/ai/chats";
 import { getAiChat } from "@/app/(app)/ask/actions";
 import AskAIHistory, { aiChatsKey } from "./AskAIHistory";
 import AskAIVoiceSettings from "./AskAIVoiceSettings";
@@ -31,6 +34,9 @@ import { useReadAloud } from "./use-read-aloud";
 import { useDictation } from "./use-dictation";
 import AiModelPicker, { AiNotConfigured } from "./AiModelPicker";
 import { useAiModels } from "./use-ai-models";
+
+/** A turn as shown here; what the tools found is not saved with the chat. */
+type Turn = AiChatTurn & { tools?: string[]; actions?: AskAction[] };
 
 /** Remembers the open chat per scope so a reload brings it back. */
 const activeChatKey = (scopeId: string | null) =>
@@ -113,6 +119,8 @@ export default function AskAIChat({
   const [loadingChat, setLoadingChat] = useState(false);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const playEntity = usePlayEntity();
+  const place = usePanchangamPlaceAtomValue();
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -243,6 +251,7 @@ export default function AskAIChat({
           scopeId,
           chatId,
           model: ai.selection,
+          place,
         }),
         signal: controller.signal,
       });
@@ -271,6 +280,12 @@ export default function AskAIChat({
               mode: event.mode,
             }));
             onShowSources?.(event.sources, false);
+          } else if (event.type === "actions") {
+            updateLast((t) => ({
+              ...t,
+              tools: event.tools,
+              actions: event.actions,
+            }));
           } else if (event.type === "delta") {
             answer += event.text;
             updateLast((t) => ({ ...t, answer: t.answer + event.text }));
@@ -421,6 +436,51 @@ export default function AskAIChat({
                     <p className="text-sm text-destructive" role="alert">
                       {turn.error}
                     </p>
+                  )}
+                  {(!!turn.tools?.length || !!turn.actions?.length) && (
+                    <div className="flex flex-col gap-2">
+                      {!!turn.tools?.length && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {turn.tools.map((tool) => (
+                            <span
+                              key={tool}
+                              className="rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary"
+                            >
+                              Used {tool}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {!!turn.actions?.length && (
+                        <div className="flex flex-wrap gap-2">
+                          {turn.actions.map((action) => (
+                            <div
+                              key={action.entityId}
+                              className="flex items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-sm"
+                            >
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 gap-1 px-2.5 text-xs"
+                                onClick={() => void playEntity(action.entityId)}
+                              >
+                                <Play className="size-3 fill-current" />
+                                Play
+                              </Button>
+                              <Link
+                                href={action.href}
+                                className="truncate font-medium hover:underline"
+                              >
+                                {action.title}
+                              </Link>
+                              <span className="text-xs text-muted-foreground">
+                                {action.subtitle}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
                   {turn.answer &&
                     reader.supported &&

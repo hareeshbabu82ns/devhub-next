@@ -15,6 +15,11 @@ import {
 } from "@/lib/audio/queue";
 import { fetchAudioTracks } from "@/app/(app)/entities/actions";
 import { LS_AUDIO_PLAYER_RATE } from "@/lib/constants";
+import {
+  loadOfflinePack,
+  packAudio,
+  serverOrKept,
+} from "@/lib/offline-packs";
 import { useLanguageAtomValue } from "./use-config";
 
 const queueAtom = atomWithReducer<QueueState, QueueAction>(
@@ -105,8 +110,17 @@ export function useEntityAudioLoader() {
     (id: string, everyVerse = false) =>
       queryClient.fetchQuery({
         queryKey: ["entityAudio", id, language, everyVerse],
-        queryFn: () => fetchAudioTracks({ id, language, everyVerse }),
+        queryFn: () =>
+          serverOrKept(
+            () => fetchAudioTracks({ id, language, everyVerse }),
+            async () => {
+              const pack = await loadOfflinePack(id);
+              return pack && packAudio(pack, language);
+            },
+          ),
         staleTime: 30_000,
+        // or playing would wait for a connection instead of looking here
+        networkMode: "always",
       }),
     [queryClient, language],
   );

@@ -6,47 +6,139 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import Link from "next/link";
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MdOutlineFeaturedPlayList as PlaylistIcon } from "react-icons/md";
 import {
   BookOpenText,
+  ListMusic,
+  Loader2,
   PauseCircle as PauseIcon,
   PlayCircle as PlayIcon,
+  Plus,
+  Save,
+  Trash2,
   X as RemoveIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useAudioQueue, usePlayback } from "@/hooks/use-audio-queue";
+import { useLanguageAtomValue } from "@/hooks/use-config";
 import { usePlaylistSheet } from "@/hooks/use-playlist-sheet";
+import {
+  deletePlaylist,
+  listPlaylists,
+  loadPlaylistTracks,
+  saveQueueAsPlaylist,
+  type SavedPlaylistSummary,
+} from "@/app/actions/playlist-actions";
 import { currentTrack, Track } from "@/lib/audio/queue";
 import { cn } from "@/lib/utils";
 import { Separator } from "../ui/separator";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import PlaylistControls from "./PlaylistControls";
 import AudioControls from "./AudioControls";
 import AudioPlayExtrasBar from "./AudioPlayExtrasBar";
 
+const PLAYLISTS_QUERY_KEY = ["playlists", "mine"];
+
 /**
- * The queue: full transport controls on top, the list of tracks below.
- * Opened from the top bar on every page.
+ * The queue and saved devotional playlists: full transport controls, Japa loop
+ * count, sleep timer, current tracks, and persistent saved playlists.
  */
 export function PlaylistSheet() {
   const { isOpen, setIsOpen } = usePlaylistSheet();
   const [queue, dispatch] = useAudioQueue();
   const { isPlaying, play, pause } = usePlayback();
+  const language = useLanguageAtomValue();
+  const queryClient = useQueryClient();
   const current = currentTrack(queue);
   const songCount = queue.tracks.length;
   const listRef = useRef<HTMLDivElement>(null);
 
+  const [tab, setTab] = useState<"queue" | "saved">("queue");
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [playlistName, setPlaylistName] = useState("");
+  const [loadingPlaylistId, setLoadingPlaylistId] = useState<string | null>(
+    null,
+  );
+
+  const { data: savedPlaylists = [], isLoading: loadingSaved } = useQuery({
+    queryKey: PLAYLISTS_QUERY_KEY,
+    queryFn: () => listPlaylists(),
+    enabled: isOpen && tab === "saved",
+    staleTime: 30_000,
+  });
+
+  const { mutate: saveCurrentQueue, isPending: savingPlaylist } = useMutation({
+    mutationFn: (name: string) =>
+      saveQueueAsPlaylist({
+        name,
+        srcs: queue.tracks.map((t) => t.src),
+      }),
+    onSuccess: (created) => {
+      toast.success(`Saved playlist "${created.name}"`);
+      setSaveOpen(false);
+      setPlaylistName("");
+      void queryClient.invalidateQueries({ queryKey: PLAYLISTS_QUERY_KEY });
+      setTab("saved");
+    },
+    onError: (err) =>
+      toast.error(
+        err instanceof Error ? err.message : "Could not save playlist",
+      ),
+  });
+
+  const { mutate: removePlaylist, isPending: deletingPlaylist } = useMutation({
+    mutationFn: (id: string) => deletePlaylist(id),
+    onSuccess: () => {
+      toast.success("Playlist deleted");
+      void queryClient.invalidateQueries({ queryKey: PLAYLISTS_QUERY_KEY });
+    },
+    onError: () => toast.error("Could not delete playlist"),
+  });
+
+  const handleLoadPlaylist = async (
+    playlist: SavedPlaylistSummary,
+    mode: "play" | "enqueue",
+  ) => {
+    setLoadingPlaylistId(playlist.id);
+    try {
+      const loaded = await loadPlaylistTracks(playlist.id, language);
+      if (loaded.tracks.length === 0) {
+        toast.info("This playlist has no tracks");
+        return;
+      }
+      if (mode === "play") {
+        dispatch({
+          type: "play",
+          tracks: loaded.tracks,
+          source: { label: loaded.name },
+        });
+        setTab("queue");
+      } else {
+        dispatch({ type: "enqueue", tracks: loaded.tracks });
+        toast.success(`Added "${loaded.name}" to queue`);
+      }
+    } catch {
+      toast.error("Could not load playlist");
+    } finally {
+      setLoadingPlaylistId(null);
+    }
+  };
+
   // keep the playing track in view, also right after opening
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || tab !== "queue") return;
     const timer = window.setTimeout(() => {
       listRef.current
         ?.querySelector('[data-current="true"]')
         ?.scrollIntoView({ block: "nearest" });
     }, 50);
     return () => window.clearTimeout(timer);
-  }, [isOpen, queue.index]);
+  }, [isOpen, tab, queue.index]);
 
   const playerRef = useRef({ isPlaying, play, pause });
   playerRef.current = { isPlaying, play, pause };
@@ -71,6 +163,8 @@ export function PlaylistSheet() {
   );
   const close = useCallback(() => setIsOpen(false), [setIsOpen]);
 
+  const recordedCount = queue.tracks.filter((t) => !t.unrecorded).length;
+
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
       <SheetContent
@@ -81,7 +175,7 @@ export function PlaylistSheet() {
         <SheetHeader className="p-4 pb-2 shrink-0 text-left">
           <SheetTitle className="text-xl flex items-center gap-2 pr-8">
             <PlaylistIcon className="size-5 shrink-0" />
-            Queue
+            Audio
             {songCount > 0 && (
               <Badge variant="outline">
                 {songCount} {songCount === 1 ? "track" : "tracks"}
@@ -91,7 +185,7 @@ export function PlaylistSheet() {
           <SheetDescription className="truncate">
             {queue.source?.label
               ? `From ${queue.source.label}`
-              : "What is playing and what comes next"}
+              : "Queue and saved devotional playlists"}
           </SheetDescription>
         </SheetHeader>
 
@@ -108,15 +202,64 @@ export function PlaylistSheet() {
                   {current?.subtitle}
                 </p>
               </div>
-              {current?.href && (
-                <Button variant="outline" size="sm" asChild onClick={close}>
-                  <Link href={current.href}>
-                    <BookOpenText className="size-4" />
-                    Text
-                  </Link>
-                </Button>
-              )}
+              <div className="flex shrink-0 items-center gap-1">
+                {recordedCount > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSaveOpen((prev) => !prev);
+                      if (!playlistName && queue.source?.label) {
+                        setPlaylistName(queue.source.label);
+                      }
+                    }}
+                    title="Save queue as playlist"
+                  >
+                    <Save className="size-3.5" />
+                    Save
+                  </Button>
+                )}
+                {current?.href && (
+                  <Button variant="outline" size="sm" asChild onClick={close}>
+                    <Link href={current.href}>
+                      <BookOpenText className="size-4" />
+                      Text
+                    </Link>
+                  </Button>
+                )}
+              </div>
             </div>
+            {saveOpen && (
+              <form
+                className="flex items-center gap-2 rounded-md border bg-muted/40 p-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (playlistName.trim()) {
+                    saveCurrentQueue(playlistName.trim());
+                  }
+                }}
+              >
+                <Input
+                  autoFocus
+                  placeholder="Playlist name (e.g. Morning Parayana)"
+                  value={playlistName}
+                  onChange={(e) => setPlaylistName(e.target.value)}
+                  className="h-8 text-sm"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="h-8 shrink-0"
+                  disabled={savingPlaylist || !playlistName.trim()}
+                >
+                  {savingPlaylist ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    "Save"
+                  )}
+                </Button>
+              </form>
+            )}
             <div className="flex flex-wrap items-center justify-center gap-x-2 rounded-md border p-1">
               <AudioControls />
               <Separator
@@ -131,32 +274,136 @@ export function PlaylistSheet() {
 
         <Separator className="shrink-0" />
 
-        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-4">
-          {songCount > 0 ? (
-            <ol className="flex flex-col gap-1">
-              {queue.tracks.map((track, index) => (
-                <QueueRow
-                  key={track.src}
-                  track={track}
-                  index={index}
-                  isActive={index === queue.index}
-                  isPlaying={isPlaying && index === queue.index}
-                  onPlay={onRowPlay}
-                  onRemove={onRowRemove}
-                />
-              ))}
-            </ol>
-          ) : (
-            <div className="flex flex-col items-center justify-center h-48 text-center text-muted-foreground">
-              <PlaylistIcon className="size-12" />
-              <p className="mt-2">Nothing in the queue</p>
-              <p className="text-sm mt-1 max-w-xs">
-                Use the play button on a verse, a chapter or a book to start
-                listening.
-              </p>
-            </div>
-          )}
-        </div>
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v as "queue" | "saved")}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="shrink-0 border-b px-4 py-2">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="queue" className="gap-1.5 text-xs sm:text-sm">
+                <ListMusic className="size-3.5" />
+                Queue ({songCount})
+              </TabsTrigger>
+              <TabsTrigger value="saved" className="gap-1.5 text-xs sm:text-sm">
+                <PlaylistIcon className="size-3.5" />
+                Saved Playlists
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent
+            value="queue"
+            ref={listRef}
+            className="mt-0 flex-1 min-h-0 overflow-y-auto p-2 sm:p-4"
+          >
+            {songCount > 0 ? (
+              <ol className="flex flex-col gap-1">
+                {queue.tracks.map((track, index) => (
+                  <QueueRow
+                    key={track.src}
+                    track={track}
+                    index={index}
+                    isActive={index === queue.index}
+                    isPlaying={isPlaying && index === queue.index}
+                    onPlay={onRowPlay}
+                    onRemove={onRowRemove}
+                  />
+                ))}
+              </ol>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-48 text-center text-muted-foreground">
+                <PlaylistIcon className="size-12" />
+                <p className="mt-2">Nothing in the queue</p>
+                <p className="text-sm mt-1 max-w-xs">
+                  Use the play button on a verse, a chapter or a book to start
+                  listening, or open a saved playlist.
+                </p>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent
+            value="saved"
+            className="mt-0 flex-1 min-h-0 overflow-y-auto p-2 sm:p-4"
+          >
+            {loadingSaved ? (
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" />
+                Loading playlists…
+              </div>
+            ) : savedPlaylists.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-48 text-center text-muted-foreground">
+                <PlaylistIcon className="size-12" />
+                <p className="mt-2">No saved playlists yet</p>
+                <p className="text-sm mt-1 max-w-xs">
+                  Build a queue of your favorite stotrams or chapters and tap{" "}
+                  <strong>Save</strong> to keep it for daily chanting.
+                </p>
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {savedPlaylists.map((playlist) => {
+                  const busy = loadingPlaylistId === playlist.id;
+                  return (
+                    <li
+                      key={playlist.id}
+                      className="flex items-center gap-2 rounded-md border bg-card/60 px-3 py-2"
+                    >
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleLoadPlaylist(playlist, "play")}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      >
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                          {busy ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <PlayIcon className="size-5" />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">
+                            {playlist.name}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {playlist.trackCount}{" "}
+                            {playlist.trackCount === 1 ? "track" : "tracks"}
+                          </span>
+                        </span>
+                      </button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={busy}
+                        title="Add to queue"
+                        aria-label={`Add ${playlist.name} to queue`}
+                        onClick={() =>
+                          void handleLoadPlaylist(playlist, "enqueue")
+                        }
+                        className="size-8 shrink-0"
+                      >
+                        <Plus className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={deletingPlaylist}
+                        title="Delete playlist"
+                        aria-label={`Delete ${playlist.name}`}
+                        onClick={() => removePlaylist(playlist.id)}
+                        className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </TabsContent>
+        </Tabs>
       </SheetContent>
     </Sheet>
   );

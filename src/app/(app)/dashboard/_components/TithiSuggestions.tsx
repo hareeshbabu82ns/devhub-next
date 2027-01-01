@@ -56,6 +56,19 @@ export default function TithiSuggestions() {
             <p className="font-serif text-sm italic text-muted-foreground">
               {suggestion.reason}
             </p>
+            {suggestion.tags.length > 1 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {suggestion.tags.map((tag) => (
+                  <Link
+                    key={tag}
+                    href={`/entities?search=${encodeURIComponent(tag)}`}
+                    className="rounded-full border border-border/70 bg-background/60 px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                  >
+                    {tag}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="outline" size="sm" className="h-8 gap-1.5" asChild>

@@ -8,7 +8,9 @@ import { fillEntity, toSubject } from "./fill";
 import {
   FillResult,
   FillTask,
+  aiNoteSubject,
   isAiTitle,
+  isApprovedAi,
   schoolAnnotation,
   wordsAnnotationTitle,
   wordsToMarkdown,
@@ -114,7 +116,8 @@ async function flush(run: Run, force = false) {
 /**
  * Saves what the model produced for one entity. Returns how many things were
  * written. With `replaceAi`, earlier AI-written annotations of the same kind
- * and language make way for the new ones; anything a person wrote is kept.
+ * and language make way for the new ones; anything a person wrote is kept, and
+ * so is what a person approved, without a fresh copy next to it.
  */
 export async function saveFillResult(
   entity: {
@@ -147,12 +150,23 @@ export async function saveFillResult(
     items: { title: string; text: string }[],
   ) => {
     if (items.length === 0) return;
+    let fresh = items;
     if (replaceAi) {
-      const earlier = await db.entityAnnotation.findMany({
-        where: { entityId: entity.id, kind, language },
-        select: { id: true, title: true },
-      });
-      const ids = earlier.filter((a) => isAiTitle(a.title)).map((a) => a.id);
+      const earlier = (
+        await db.entityAnnotation.findMany({
+          where: { entityId: entity.id, kind, language },
+          select: { id: true, title: true, source: true },
+        })
+      ).filter((a) => isAiTitle(a.title));
+      const approved = new Set(
+        earlier
+          .filter((a) => isApprovedAi(a.source))
+          .map((a) => aiNoteSubject(a.title)),
+      );
+      fresh = items.filter((item) => !approved.has(aiNoteSubject(item.title)));
+      const ids = earlier
+        .filter((a) => !isApprovedAi(a.source))
+        .map((a) => a.id);
       if (ids.length > 0) {
         await db.entityAnnotation.deleteMany({ where: { id: { in: ids } } });
       }
@@ -163,7 +177,7 @@ export async function saveFillResult(
       select: { order: true },
     });
     let order = last ? last.order + 1 : 0;
-    for (const item of items) {
+    for (const item of fresh) {
       await db.entityAnnotation.create({
         data: { entityId: entity.id, kind, language, ...item, order: order++, userId },
       });

@@ -13,6 +13,7 @@ import {
   TEXT_SIZE_SELECT_DEFAULT,
   TEXT_SIZE_SELECT_KEY,
 } from "@/lib/constants";
+import { SearchMode } from "@/lib/dictionary/types";
 import { useAtom, useAtomValue } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import { useLocalStorage } from "./use-hydration-safe-storage";
@@ -77,6 +78,15 @@ export function useMeaningLanguageAtom() {
 }
 export function useMeaningLanguageAtomValue() {
   return useAtomValue(languageMeaningAtom);
+}
+
+/** How the quick dictionary looks words up; starting letters are fastest. */
+export const dictionaryPopupModeAtom = atomWithStorage<SearchMode>(
+  "dictionaryPopupMode",
+  SearchMode.KEY_PREFIX,
+);
+export function useDictionaryPopupModeAtom() {
+  return useAtom(dictionaryPopupModeAtom);
 }
 
 export const panchangamPlaceAtom = atomWithStorage<string>(

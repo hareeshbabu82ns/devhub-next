@@ -109,6 +109,14 @@ export function ScraperLayout() {
   const isAdmin = session?.user?.role === "ADMIN";
   const { searchParams, updateSearchParams } = useSearchParamsUpdater();
   const sectionParam = searchParams.get("section");
+  const [showPlanned, setShowPlanned] = useState(false);
+
+  const visibleNavItems = showPlanned
+    ? navItems
+    : navItems.filter((item) => item.status === "available");
+  const plannedCount = navItems.filter(
+    (item) => item.status !== "available",
+  ).length;
 
   // Initialize state from URL parameter or default to "ramayanam"
   // Find if the section from URL is valid and available
@@ -222,7 +230,7 @@ export function ScraperLayout() {
           <div className="py-2">
             {/* Group navigation items by their group */}
             {Object.entries(
-              navItems.reduce(
+              visibleNavItems.reduce(
                 (groups, item) => {
                   const group = item.group || "Other";
                   return {
@@ -261,6 +269,19 @@ export function ScraperLayout() {
                 ))}
               </div>
             ))}
+            {plannedCount > 0 && (
+              <div className="px-4 pb-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPlanned((prev) => !prev)}
+                  className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  {showPlanned
+                    ? "Hide planned sources"
+                    : `Show planned sources (${plannedCount})`}
+                </button>
+              </div>
+            )}
           </div>
         </ScrollArea>
       </div>

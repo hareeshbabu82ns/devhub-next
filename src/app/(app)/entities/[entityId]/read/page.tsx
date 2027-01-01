@@ -7,6 +7,11 @@ import SimpleAlert from "@/components/utils/SimpleAlert";
 import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
 import { fetchReadingPlace } from "@/app/actions/reading-actions";
 import { formerReaderPosition } from "@/hooks/use-reader-settings";
+import {
+  loadOfflinePack,
+  packOutline,
+  serverOrKept,
+} from "@/lib/offline-packs";
 import { indexOfVerse } from "@/lib/reader";
 import { fetchReaderOutline } from "./actions";
 import Reader from "./Reader";
@@ -18,8 +23,17 @@ const Page = () => {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["entity", entityId, "reader-outline", verseId],
-    queryFn: () => fetchReaderOutline(entityId, verseId),
+    queryFn: () =>
+      serverOrKept(
+        () => fetchReaderOutline(entityId, verseId),
+        async () => {
+          const pack = await loadOfflinePack(entityId);
+          return pack && packOutline(pack, verseId);
+        },
+      ),
     staleTime: QUERY_STALE_TIME_LONG,
+    // offline it is asked as well: the text may be kept on this device
+    networkMode: "always",
   });
 
   // asked for each time: it moves on while reading, also on other devices

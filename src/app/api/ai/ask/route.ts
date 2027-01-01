@@ -8,6 +8,7 @@ import { AskEvent, AskSource, askLibrary, previousSources } from "@/lib/ai/ask";
 import type { PreviousSources } from "@/lib/ai/retrieval";
 import { AiChatTurn, chatHistory, chatTitleFrom } from "@/lib/ai/chats";
 import { speechStatus } from "@/lib/ai/speech";
+import { PANCHANGAM_PLACE_IDS } from "@/lib/constants";
 
 const objectId = z.string().regex(/^[0-9a-f]{24}$/i);
 
@@ -24,6 +25,8 @@ const AskSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** the place chosen for the Panchangam */
+  place: z.enum(PANCHANGAM_PLACE_IDS).optional().catch(undefined),
 });
 
 /**
@@ -117,7 +120,13 @@ export async function POST(request: NextRequest) {
         send({ type: "chat", id: chat.id, title: chat.title });
         const events = askLibrary(
           config,
-          { question, scopeId: chat.scopeId, history, previous },
+          {
+            question,
+            scopeId: chat.scopeId,
+            history,
+            previous,
+            place: parsed.data.place,
+          },
           userId,
           request.signal,
         );

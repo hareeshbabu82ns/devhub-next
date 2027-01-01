@@ -39,6 +39,19 @@ export const AI_TITLE_MARK = "AI";
 export const isAiTitle = (title: string | null | undefined) =>
   /(^|[^\p{L}])AI([^\p{L}]|$)/u.test(title ?? "");
 
+/** `source` of an AI note once a person has read it and kept it. */
+export const APPROVED_AI_SOURCE = "approved:ai";
+/** Also when it was edited afterwards, which puts "edited:" in front. */
+export const isApprovedAi = (source: string | null | undefined) =>
+  /^(?:edited:)?approved:/.test(source ?? "");
+
+/**
+ * What an AI note is about, whichever model or commentator it names: the
+ * school for a commentary, the same for every word-by-word note.
+ */
+export const aiNoteSubject = (title: string | null | undefined) =>
+  (title ?? "").split(/ — | · /)[0].trim();
+
 const str = (value: unknown, max: number) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
 

@@ -38,12 +38,14 @@ import {
 } from "@/lib/accessibility/focus-management";
 import { useQuery } from "@tanstack/react-query";
 import { quickLookup } from "@/app/(app)/dictionary/lookup-actions";
-import { useLanguageAtomValue } from "@/hooks/use-config";
+import {
+  useDictionaryPopupModeAtom,
+  useLanguageAtomValue,
+} from "@/hooks/use-config";
 import { useDebounce } from "@/hooks/use-debounce";
 import { plainText } from "@/lib/ai/rag/text";
 import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useDictionaryFilters } from "@/hooks/use-dictionary-filters";
 import { SearchMode } from "@/lib/dictionary/types";
 import {
   DICTIONARY_LOOKUP_EVENT,
@@ -73,9 +75,9 @@ export function DictionaryPopupWidget() {
   const router = useRouter();
   const isMobile = useMediaQuery("(max-width: 768px)");
 
-  // T225: Get search mode from filters (synced with main page)
-  const { filters, updateFilter } = useDictionaryFilters();
-  const searchMode = filters.searchMode || SearchMode.FULLTEXT;
+  // the popup remembers its own mode: the dictionary page's filters start at
+  // full text, and changing them would rewrite the address of any page
+  const [searchMode, setSearchMode] = useDictionaryPopupModeAtom();
 
   // T225: Dynamic placeholder based on search mode
   const getPlaceholder = () => {
@@ -259,9 +261,7 @@ export function DictionaryPopupWidget() {
         {isMobile ? (
           <Select
             value={searchMode}
-            onValueChange={(value) =>
-              updateFilter("searchMode", value as SearchMode)
-            }
+            onValueChange={(value) => setSearchMode(value as SearchMode)}
           >
             <SelectTrigger className="w-full" aria-label="Search mode">
               <SelectValue placeholder="Search mode" />
@@ -294,7 +294,7 @@ export function DictionaryPopupWidget() {
                 searchMode === SearchMode.FULLTEXT ? "default" : "outline"
               }
               size="sm"
-              onClick={() => updateFilter("searchMode", SearchMode.FULLTEXT)}
+              onClick={() => setSearchMode(SearchMode.FULLTEXT)}
               className="flex-1 gap-1.5"
               aria-label="Full-text search mode"
             >
@@ -306,7 +306,7 @@ export function DictionaryPopupWidget() {
                 searchMode === SearchMode.KEY_EXACT ? "default" : "outline"
               }
               size="sm"
-              onClick={() => updateFilter("searchMode", SearchMode.KEY_EXACT)}
+              onClick={() => setSearchMode(SearchMode.KEY_EXACT)}
               className="flex-1 gap-1.5"
               aria-label="Exact match search mode"
             >
@@ -318,7 +318,7 @@ export function DictionaryPopupWidget() {
                 searchMode === SearchMode.KEY_PREFIX ? "default" : "outline"
               }
               size="sm"
-              onClick={() => updateFilter("searchMode", SearchMode.KEY_PREFIX)}
+              onClick={() => setSearchMode(SearchMode.KEY_PREFIX)}
               className="flex-1 gap-1.5"
               aria-label="Prefix match search mode"
             >

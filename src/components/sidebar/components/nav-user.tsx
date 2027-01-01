@@ -27,6 +27,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useSession } from "next-auth/react";
+import { clearOfflinePacks } from "@/lib/offline-packs";
 import { avatarAltName } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { APP_VERSION } from "@/config/version";
@@ -126,6 +127,8 @@ export function NavUser() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={async () => {
+                // the next person here has no business with what was kept
+                await clearOfflinePacks().catch(() => {});
                 await signOut();
                 router.push("/");
               }}

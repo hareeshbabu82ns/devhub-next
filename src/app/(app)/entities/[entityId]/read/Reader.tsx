@@ -44,6 +44,7 @@ import {
   READER_WIDTHS,
   useReaderSettings,
 } from "@/hooks/use-reader-settings";
+import { useOfflinePack } from "@/hooks/use-offline-pack";
 import { useRememberPlace } from "@/hooks/use-reading-place";
 import { currentTrack } from "@/lib/audio/queue";
 import { QUERY_STALE_TIME_LONG, RECORDING_TOAST } from "@/lib/constants";
@@ -54,12 +55,19 @@ import {
   nextReaderPage,
   previousReaderPage,
   READER_PAGE_SIZE,
+  readableMeaning,
   readableText,
   readerPageAt,
   sectionOffsets,
+  textToCopy,
   type ReaderGroup,
   type ReaderPageRef,
 } from "@/lib/reader";
+import {
+  loadOfflinePack,
+  packVerses,
+  serverOrKept,
+} from "@/lib/offline-packs";
 import { cn } from "@/lib/utils";
 import { fetchReaderVerses } from "./actions";
 import ReaderContents from "./ReaderContents";
@@ -118,12 +126,21 @@ export default function Reader({
 
   const verses = useInfiniteQuery({
     queryKey: ["entity", outline.id, "reader", start - (start % READER_PAGE_SIZE)],
-    queryFn: ({ pageParam: { section, skip } }) =>
-      fetchReaderVerses(sections[section].id, skip, READER_PAGE_SIZE),
+    queryFn: ({ pageParam: { section, skip } }) => {
+      const { id } = sections[section];
+      return serverOrKept(
+        () => fetchReaderVerses(id, skip, READER_PAGE_SIZE),
+        async () => {
+          const pack = await loadOfflinePack(outline.id);
+          return pack && packVerses(pack, id, skip, READER_PAGE_SIZE);
+        },
+      );
+    },
     initialPageParam: readerPageAt(sections, start) as ReaderPageRef,
     getNextPageParam: (_, __, last) => nextReaderPage(sections, last),
     getPreviousPageParam: (_, __, first) => previousReaderPage(sections, first),
     staleTime: QUERY_STALE_TIME_LONG,
+    networkMode: "always",
   });
   const {
     data,
@@ -338,12 +355,15 @@ export default function Reader({
         next: () => {
           const verse = loadedRef.current.find((v) => v.index === at);
           at++;
-          return (
-            verse && {
-              key: verse.id,
-              text: readableText(verse.text, language),
-            }
-          );
+          if (!verse) return undefined;
+          return {
+            key: verse.id,
+            text: readableText(verse.text, language),
+            then:
+              settings.bilingualAudio && meaningLanguage
+                ? textToCopy(readableMeaning(verse.meaning, meaningLanguage))
+                : undefined,
+          };
         },
         gap: VERSE_GAP,
         rate: () => rateRef.current,
@@ -353,7 +373,11 @@ export default function Reader({
   };
 
   const playFrom = async (verse: LoadedVerse) => {
-    if (!verse.audio && !canRecord) return readFrom(verse.index);
+    // recordings have no meaning to read, so this device reads both
+    const bilingual = settings.bilingualAudio && deviceSupported;
+    if (bilingual || (!verse.audio && !canRecord)) {
+      return readFrom(verse.index);
+    }
     stopVoice();
     setOpening(true);
     await playEntity(
@@ -476,6 +500,7 @@ export default function Reader({
 
   const currentSection = readerPageAt(sections, current).section;
   const title = bookTitle(outline, language);
+  const offline = useOfflinePack(outline, title);
   const many = sections.length > 1;
   const beside = many && settings.contents && !focused;
 
@@ -580,6 +605,7 @@ export default function Reader({
             onChange={updateSettings}
             language={language}
             canChooseVoice={voice.servers.speak}
+            offline={offline}
           />
           <Button
             variant="ghost"

@@ -49,6 +49,12 @@ export type QueueState = {
   /** Index of the current track, -1 when the queue is empty. */
   index: number;
   repeat: RepeatMode;
+  /** Optional Japa / loop target (e.g. 3, 11, 21, 108). Undefined = unlimited. */
+  repeatTarget?: number;
+  /** Repeat was off and only came on to count; it goes off with the count. */
+  repeatForCount?: boolean;
+  /** Repetitions completed towards `repeatTarget`. */
+  repeatDone: number;
   source?: QueueSource;
   /** Whether the current track should start by itself once loaded. */
   autoplay: boolean;
@@ -91,18 +97,21 @@ export type QueueAction =
   | { type: "removeTrack"; id?: string; src?: string }
   | { type: "clear" }
   | { type: "cycleRepeat" }
+  | { type: "setRepeatTarget"; target: number | null }
+  | { type: "resetRepeatCount" }
   | { type: "restore"; saved: PersistedQueue; resumeAt?: number };
 
 /** The part of the queue that survives a page reload. */
 export type PersistedQueue = Pick<
   QueueState,
   "tracks" | "index" | "repeat" | "source"
->;
+> & { repeatTarget?: number; repeatForCount?: boolean };
 
 export const emptyQueue: QueueState = {
   tracks: [],
   index: -1,
   repeat: "off",
+  repeatDone: 0,
   autoplay: false,
   playToken: 0,
   resumeAt: 0,
@@ -135,6 +144,9 @@ const moveTo = (
 ): QueueState => ({
   ...state,
   index,
+  // repeating one track counts that track: another one starts from nothing
+  repeatDone:
+    state.repeat === "one" && index !== state.index ? 0 : state.repeatDone,
   autoplay,
   playToken: state.playToken + 1,
   resumeAt: 0,
@@ -158,6 +170,11 @@ export const hasNext = (state: QueueState): boolean =>
 export const hasPrev = (state: QueueState): boolean =>
   state.index > 0 || (state.repeat === "all" && state.tracks.length > 1);
 
+/** All repetitions asked for were played; the next play starts a new round. */
+export const roundFinished = (
+  state: Pick<QueueState, "repeatTarget" | "repeatDone">,
+): boolean => !!state.repeatTarget && state.repeatDone >= state.repeatTarget;
+
 export function queueReducer(
   state: QueueState,
   action: QueueAction,
@@ -172,7 +189,10 @@ export function queueReducer(
         0,
         wanted ? tracks.findIndex((t) => t.src === wanted.src) : 0,
       );
-      return startAt({ ...state, tracks, source: action.source }, index);
+      return startAt(
+        { ...state, tracks, source: action.source, repeatDone: 0 },
+        index,
+      );
     }
 
     case "playNow": {
@@ -180,7 +200,7 @@ export function queueReducer(
       const index = state.tracks.findIndex((t) => t.src === action.track.src);
       if (index !== -1) return startAt(state, index);
       return startAt(
-        { ...state, tracks: [action.track], source: undefined },
+        { ...state, tracks: [action.track], source: undefined, repeatDone: 0 },
         0,
       );
     }
@@ -246,13 +266,20 @@ export function queueReducer(
     case "ended": {
       if (state.index === -1) return state;
       const gap = state.source?.gap;
-      if (state.repeat === "one") return startAt(state, state.index, gap);
-      if (state.index < state.tracks.length - 1) {
-        return startAt(state, state.index + 1, gap);
+      // played again after the last round was complete: count from the start
+      const before = roundFinished(state) ? 0 : state.repeatDone;
+      if (state.repeat !== "one" && state.index < state.tracks.length - 1) {
+        return startAt({ ...state, repeatDone: before }, state.index + 1, gap);
       }
-      if (state.repeat === "all") return startAt(state, 0, gap);
+      if (state.repeat !== "off") {
+        const counted = { ...state, repeatDone: before + 1 };
+        const index = state.repeat === "one" ? state.index : 0;
+        return roundFinished(counted)
+          ? moveTo(counted, index, false)
+          : startAt(counted, index, gap);
+      }
       // end of the queue: rewind to the top and wait for the listener
-      return moveTo(state, 0, false);
+      return moveTo({ ...state, repeatDone: 0 }, 0, false);
     }
 
     case "started":
@@ -323,14 +350,52 @@ export function queueReducer(
     case "clear":
       return { ...emptyQueue, repeat: state.repeat, playToken: state.playToken };
 
-    case "cycleRepeat":
+    case "cycleRepeat": {
+      const repeat =
+        REPEAT_ORDER[
+          (REPEAT_ORDER.indexOf(state.repeat) + 1) % REPEAT_ORDER.length
+        ];
       return {
         ...state,
-        repeat:
-          REPEAT_ORDER[
-            (REPEAT_ORDER.indexOf(state.repeat) + 1) % REPEAT_ORDER.length
-          ],
+        repeat,
+        // nothing is counted while nothing repeats
+        repeatTarget: repeat === "off" ? undefined : state.repeatTarget,
+        repeatForCount: undefined,
+        repeatDone: 0,
       };
+    }
+
+    case "setRepeatTarget": {
+      const target =
+        action.target && action.target > 0
+          ? Math.floor(action.target)
+          : undefined;
+      if (!target) {
+        // without this a 3× chant would go on forever once the count is off
+        return {
+          ...state,
+          repeat: state.repeatForCount ? "off" : state.repeat,
+          repeatTarget: undefined,
+          repeatForCount: undefined,
+          repeatDone: 0,
+        };
+      }
+      const turnOn = state.repeat === "off";
+      return {
+        ...state,
+        repeat: !turnOn
+          ? state.repeat
+          : state.tracks.length <= 1
+            ? "one"
+            : "all",
+        repeatTarget: target,
+        repeatForCount: turnOn || state.repeatForCount,
+        repeatDone: 0,
+      };
+    }
+
+    case "resetRepeatCount":
+      return { ...state, repeatDone: 0 };
 
     case "restore": {
       const tracks = uniqueTracks(action.saved.tracks ?? []);
@@ -345,6 +410,12 @@ export function queueReducer(
         repeat: REPEAT_ORDER.includes(action.saved.repeat)
           ? action.saved.repeat
           : "off",
+        repeatTarget:
+          action.saved.repeatTarget && action.saved.repeatTarget > 0
+            ? Math.floor(action.saved.repeatTarget)
+            : undefined,
+        repeatForCount: action.saved.repeatForCount,
+        repeatDone: 0,
         source: action.saved.source,
         autoplay: false,
         playToken: state.playToken,

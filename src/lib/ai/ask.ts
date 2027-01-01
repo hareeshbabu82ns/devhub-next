@@ -17,6 +17,9 @@ import {
   CONCEPT_SOURCE_TYPE,
   conceptKindOf,
 } from "./rag/text";
+import { runAiTools, type AskAction } from "./tools";
+
+export type { AskAction };
 
 export type AskSource = {
   n: number;
@@ -30,6 +33,7 @@ export type AskEvent =
   /** the saved chat this turn belongs to; sent first by the API route */
   | { type: "chat"; id: string; title: string }
   | { type: "sources"; sources: AskSource[]; scope: string; mode: string }
+  | { type: "actions"; actions: AskAction[]; tools: string[] }
   | { type: "delta"; text: string }
   | { type: "error"; error: string }
   | { type: "done" };
@@ -41,6 +45,8 @@ export type AskInput = {
   history?: { role: "user" | "assistant"; content: string }[];
   /** what earlier turns read, so "the next 10" has something to follow */
   previous?: PreviousSources;
+  /** Where the Panchangam is for; omit for the default place */
+  place?: string;
 };
 
 /** Which passages earlier turns of a chat were answered from. */
@@ -170,9 +176,10 @@ export const formatConcepts = (
 };
 
 const SYSTEM_PROMPT = `You answer questions about a personal library of Hindu devotional and scriptural texts.
-Use ONLY the numbered passages and knowledge-graph entries provided. Cite what you rely on with its number in square brackets, like [3]; never invent a verse, a number or a quotation.
+Use ONLY the numbered passages, knowledge-graph entries, and any attached tool results (dictionary entries, Panchangam, or matching audio items). Cite passages with their number in square brackets, like [3]; never invent a verse, a number or a quotation.
 "Why retrieved" lines explain how a passage relates to the question; use them to connect ideas, but do not quote them.
-If the passages do not contain the answer, say so plainly instead of answering from general knowledge.
+If the passages and tool results do not contain the answer, say so plainly instead of answering from general knowledge.
+When matching playable library items are provided, mention them briefly so the user can tap the Play button shown beneath your answer.
 Answer the question that was asked. Never tell the person what they feel; acknowledge a feeling only if they stated it. For personal questions be kind and practical, and if someone mentions self-harm, put their safety first and urge them to contact a local crisis line or emergency services.
 Quote Sanskrit sparingly and explain it. Reply in the language of the question.`;
 
@@ -290,8 +297,19 @@ export async function* askLibrary(
       ],
     };
 
+    const toolOutput = await runAiTools(input.question, input.place).catch(
+      () => ({ tools: [], extraContext: [], actions: [] }),
+    );
+    if (toolOutput.tools.length > 0 || toolOutput.actions.length > 0) {
+      yield {
+        type: "actions",
+        actions: toolOutput.actions,
+        tools: toolOutput.tools,
+      };
+    }
+
     const scopeName = scope.entity ? `"${scopeTitle}"` : "the entire library";
-    const context =
+    const context = [
       passages.length > 0
         ? [
             formatPassages(passages, graph?.reasons),
@@ -299,7 +317,11 @@ export async function* askLibrary(
           ]
             .filter(Boolean)
             .join("\n\n")
-        : "(no matching passages were found)";
+        : "(no matching passages were found)",
+      ...toolOutput.extraContext,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     const coverage =
       mode === "full"
         ? `These passages are the complete content of ${scopeName}, in reading order.`
