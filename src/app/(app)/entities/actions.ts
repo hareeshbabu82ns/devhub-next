@@ -20,6 +20,7 @@ import {
   syncScripts,
 } from "@/lib/entity-text";
 import { entityChildTypes, isEntityTypeCode } from "@/lib/entity-types";
+import { expandSearchTerms } from "@/lib/sanscript/search-terms";
 import {
   EntityAudio,
   Track,
@@ -511,18 +512,33 @@ export const findEntities = async ({
   return { results, total: entitiesCount };
 };
 
+/**
+ * Entries that belong to nothing else. Asked of MongoDB directly: some gods
+ * and authors have no `parents` field at all, which Prisma's `isEmpty` leaves
+ * out. This form covers missing and empty, and uses the `parents` index.
+ */
+const topLevelEntityIds = async (): Promise<string[]> => {
+  const roots = (await db.entity.findRaw({
+    filter: { parents: { $in: [null, []] } },
+    options: { projection: { _id: 1 } },
+  })) as unknown as { _id: { $oid: string } }[];
+  return roots.map((root) => root._id.$oid);
+};
+
 export const fetchEntities = async ({
   query,
   language,
   pagination,
   sorting,
   filters,
+  topLevelOnly = false,
 }: {
   query: string;
   language: string;
   pagination: PaginationState;
   sorting: SortingState;
   filters: ColumnFiltersState;
+  topLevelOnly?: boolean;
 }) => {
   const session = await auth();
   if (!session) {
@@ -536,18 +552,29 @@ export const fetchEntities = async ({
     sorting,
     columns,
   );
-  // console.dir({ sorting, orderBy }, { depth: 3 });
-  const whereRest: Prisma.EntityFindManyArgs["where"] = {};
-  if (query && query.length && query !== ".*") {
-    whereRest.text = { some: { value: { contains: query } } };
-    // whereRest.meaning = { some: { value: { contains: query } } };
+
+  const andClauses: Prisma.EntityWhereInput[] = [];
+  if (whereFilters && Object.keys(whereFilters).length > 0) {
+    andClauses.push(whereFilters);
+  }
+  if (topLevelOnly) {
+    andClauses.push({ id: { in: await topLevelEntityIds() } });
   }
 
-  const where: Prisma.EntityFindManyArgs["where"] = {
-    ...whereFilters,
-    ...whereRest,
-    // userId: session.user.id,
-  };
+  const trimmedQuery = query?.trim() ?? "";
+  if (trimmedQuery && trimmedQuery !== ".*") {
+    const terms = expandSearchTerms(trimmedQuery);
+    const orClauses: Prisma.EntityWhereInput[] = terms.flatMap((term) => [
+      { text: { some: { value: { contains: term, mode: "insensitive" } } } },
+      { meaning: { some: { value: { contains: term, mode: "insensitive" } } } },
+    ]);
+    if (orClauses.length > 0) {
+      andClauses.push({ OR: orClauses });
+    }
+  }
+
+  const where: Prisma.EntityFindManyArgs["where"] =
+    andClauses.length > 0 ? { AND: andClauses } : {};
 
   // console.dir({ filters, where }, { depth: 4 });
 

@@ -157,6 +157,19 @@ export const readableMeaning = (texts: LanguageText[], language: string) =>
   valueIn(texts, "ENG") ||
   (texts.find((t) => t.value.trim())?.value.trim() ?? "");
 
+/** Markdown as it reads when pasted into a message: no marks, lines kept. */
+export const textToCopy = (markdown: string) =>
+  markdown
+    .replace(/^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, "")
+    .replace(/^[ \t]*(?:#{1,6}|>)[ \t]+/gm, "")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[\s(])([*_])(\S(?:.*?\S)?)\2(?=[\s).,;:!?]|$)/gm, "$1$3")
+    // verseParts() holds the closing mark to its line with one of these
+    .replace(/\u00a0/g, " ")
+    .replace(/^[ \t]+|[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
 /* ---------- how a verse is set on the page ---------- */
 
 const DIGITS = "0-9०-९౦-౯";

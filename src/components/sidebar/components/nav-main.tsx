@@ -36,12 +36,14 @@ export type NavItemProps = {
   isActive?: boolean;
   exact?: boolean;
   activeSearchParams?: Record<string, string | string[]>;
+  excludeSearchParams?: string[];
   items?: {
     title: string;
     path: string;
     isActive?: boolean;
     exact?: boolean;
     activeSearchParams?: Record<string, string | string[]>;
+    excludeSearchParams?: string[];
   }[];
 };
 
@@ -52,48 +54,54 @@ export function NavMain({ items }: { items: NavItemProps[] }) {
 
   const isCollapsed = state === "collapsed";
 
-  const checkSearchParamsMatch = (
-    activeSearchParams?: Record<string, string | string[]>,
-  ): boolean => {
-    if (!activeSearchParams) return false;
+  const itemsWithActiveState = useMemo(() => {
+    const isParamMatch = (
+      activeSearchParams?: Record<string, string | string[]>,
+    ): boolean => {
+      if (!activeSearchParams) return false;
 
-    return Object.entries(activeSearchParams).some(([key, expectedValue]) => {
-      const paramValue = searchParams.get(key);
+      return Object.entries(activeSearchParams).some(([key, expectedValue]) => {
+        const paramValue = searchParams.get(key);
 
-      if (!paramValue) return false;
+        if (!paramValue) return false;
 
-      if (Array.isArray(expectedValue)) {
-        return expectedValue.includes(paramValue);
+        if (Array.isArray(expectedValue)) {
+          return expectedValue.includes(paramValue);
+        }
+
+        return paramValue === expectedValue;
+      });
+    };
+
+    const isItemPathActive = (item: {
+      path: string;
+      exact?: boolean;
+      activeSearchParams?: Record<string, string | string[]>;
+      excludeSearchParams?: string[];
+    }): boolean => {
+      if (item.path === "#") return false;
+      const basePath = item.path.split("?")[0];
+      const hasExcludedParam = item.excludeSearchParams?.some((key) =>
+        searchParams.has(key),
+      );
+      const isPathMatch = item.exact
+        ? pathname === basePath
+        : pathname === basePath || pathname.startsWith(`${basePath}/`);
+
+      if (item.activeSearchParams) {
+        return isPathMatch && isParamMatch(item.activeSearchParams);
       }
 
-      return paramValue === expectedValue;
-    });
-  };
+      return isPathMatch && !hasExcludedParam;
+    };
 
-  const itemsWithActiveState = useMemo(() => {
     return items.map((item) => {
-      const isPathActive = item.exact
-        ? pathname === item.path
-        : pathname.startsWith(item.path);
-
-      const isSearchParamsActive = checkSearchParamsMatch(
-        item.activeSearchParams,
-      );
-
-      let isItemActive = isPathActive || isSearchParamsActive;
+      let isItemActive = isItemPathActive(item);
 
       if (item.items && item.items.length > 0) {
-        const hasActiveSubItem = item.items.some((subItem) => {
-          const isSubPathActive = subItem.exact
-            ? pathname === subItem.path
-            : pathname.startsWith(subItem.path);
-
-          const isSubSearchParamsActive = checkSearchParamsMatch(
-            subItem.activeSearchParams,
-          );
-
-          return isSubPathActive || isSubSearchParamsActive;
-        });
+        const hasActiveSubItem = item.items.some((subItem) =>
+          isItemPathActive(subItem),
+        );
 
         isItemActive = isItemActive || hasActiveSubItem;
       }
@@ -101,20 +109,10 @@ export function NavMain({ items }: { items: NavItemProps[] }) {
       return {
         ...item,
         isActive: isItemActive,
-        items: item.items?.map((subItem) => {
-          const isSubPathActive = subItem.exact
-            ? pathname === subItem.path
-            : pathname.startsWith(subItem.path);
-
-          const isSubSearchParamsActive = checkSearchParamsMatch(
-            subItem.activeSearchParams,
-          );
-
-          return {
-            ...subItem,
-            isActive: isSubPathActive || isSubSearchParamsActive,
-          };
-        }),
+        items: item.items?.map((subItem) => ({
+          ...subItem,
+          isActive: isItemPathActive(subItem),
+        })),
       };
     });
   }, [pathname, searchParams, items]);

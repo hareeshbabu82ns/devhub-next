@@ -102,6 +102,7 @@ export function DictionaryResultsContainer({
           query={query}
           mode={mode}
           origins={origins}
+          ready={!isFetching}
           onSelect={state.setOrigins}
         />
       )}

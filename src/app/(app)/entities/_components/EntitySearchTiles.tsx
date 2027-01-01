@@ -31,6 +31,8 @@ import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
 interface EntitySearchTilesProps extends React.HTMLAttributes<HTMLDivElement> {
   forEntity?: TileModel;
   forTypes?: EntityTypeEnum[];
+  /** When browsing without a search query, show only root entries (no parent). */
+  topLevelOnly?: boolean;
   onTileClicked?: (entity: Entity) => void;
   onDeleteClicked?: (entity: Entity) => void;
   onEditClicked?: (model: Entity) => void;
@@ -55,6 +57,7 @@ interface EntitySearchTilesProps extends React.HTMLAttributes<HTMLDivElement> {
 const EntitySearchTiles = ({
   forEntity,
   forTypes,
+  topLevelOnly = false,
   onTileClicked,
   onEditClicked,
   onDeleteClicked,
@@ -77,10 +80,22 @@ const EntitySearchTiles = ({
   const [searchOpen, setSearchOpen] = useState(!browsing || !!searchParam);
 
   const onSearchChange = (value: string) => {
-    updateSearchParams({ search: value.trim(), offset: "0" });
+    const trimmed = value.trim();
+    updateSearchParams({
+      search: trimmed || undefined,
+      offset: "0",
+    });
   };
 
-  const debouncedSetParams = useDebounceCallback(onSearchChange, 1000);
+  const debouncedSetParams = useDebounceCallback(onSearchChange, 300);
+
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      debouncedSetParams.cancel();
+      onSearchChange(event.currentTarget.value);
+    }
+  };
 
   const toggleSearch = () => {
     // shown at once: a phone only opens its keyboard during the tap itself
@@ -113,10 +128,17 @@ const EntitySearchTiles = ({
             // emptied when the search is closed
             key={String(searchOpen)}
             type="search"
-            placeholder={browsing ? "Search here…" : "Search Entities..."}
+            placeholder={
+              topLevelOnly
+                ? "Search all books & chapters…"
+                : browsing
+                  ? "Search here…"
+                  : "Search Entities..."
+            }
             valueAs={language}
             defaultValue={searchParam}
             onTextChange={debouncedSetParams}
+            onKeyDown={onSearchKeyDown}
             className="w-full appearance-none bg-background shadow-none"
             withLanguageSelector
             showSearchIcon
@@ -153,6 +175,7 @@ const EntitySearchTiles = ({
         onBookmarkClicked={onBookmarkClicked}
         forTypes={forTypes}
         forEntity={forEntity}
+        topLevelOnly={topLevelOnly}
       />
       {footer}
     </div>
@@ -165,6 +188,7 @@ function EntitySearchGrid({
   query,
   forEntity,
   forTypes,
+  topLevelOnly = false,
   onClick,
   onDeleteClicked,
   onEditClicked,
@@ -173,6 +197,7 @@ function EntitySearchGrid({
   query: string;
   forEntity?: TileModel;
   forTypes?: EntityTypeEnum[];
+  topLevelOnly?: boolean;
   onClick?: (entity: Entity) => void;
   onDeleteClicked?: (entity: Entity) => void;
   onEditClicked?: (model: Entity) => void;
@@ -185,11 +210,21 @@ function EntitySearchGrid({
   const page = parseInt(searchParams.get("offset") || "0", 10);
 
   const language = useLanguageAtomValue();
+  const hasSearch = !!query && query !== ".*";
+  const applyTopLevel = topLevelOnly && !hasSearch;
 
   const { data, isFetching, isLoading, error } = useQuery({
     queryKey: [
       "entities",
-      { forTypes, language, forEntity, offset: page, query, limit },
+      {
+        forTypes,
+        language,
+        forEntity,
+        topLevelOnly: applyTopLevel,
+        offset: page,
+        query,
+        limit,
+      },
     ],
     queryFn: async () => {
       const filters: ColumnFiltersState = [];
@@ -207,6 +242,7 @@ function EntitySearchGrid({
         pagination: { pageIndex: page, pageSize: limit },
         sorting: [{ id: "order", desc: false }],
         filters,
+        topLevelOnly: applyTopLevel,
       });
       return entities;
     },

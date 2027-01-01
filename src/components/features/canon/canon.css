@@ -6,25 +6,27 @@
    ═════════════════════════════════════════════════════════════════════════════════════════════════════ */
 
 .canon {
-  --cn-bg: #0b0a08;
-  --cn-bg-2: #100e0b;
-  --cn-surface: #15130f;
-  --cn-surface-2: #1c1914;
-  --cn-line: rgba(232, 221, 196, 0.08);
-  --cn-line-2: rgba(232, 221, 196, 0.15);
-  --cn-line-3: rgba(232, 221, 196, 0.28);
-  --cn-text: #ece4d1;
-  --cn-text-2: #c3b9a4;
-  --cn-text-3: #8f8775;
-  --cn-text-4: #5f594d;
-  --cn-gilt: #c9a45c;
-  --cn-gilt-2: #e3c584;
-  --cn-gilt-soft: rgba(201, 164, 92, 0.12);
-  --cn-gilt-line: rgba(201, 164, 92, 0.45);
-  --cn-vermilion: #d2643f;
-  --cn-vermilion-soft: rgba(210, 100, 63, 0.13);
+  /* Derived from the app theme tokens so every surface (parchment, chandan,
+     talapatra, obsidian, chalkboard, deepam) and accent applies to Canon. */
+  --cn-bg: var(--background);
+  --cn-bg-2: var(--sidebar);
+  --cn-surface: var(--card);
+  --cn-surface-2: var(--muted);
+  --cn-line: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --cn-line-2: color-mix(in srgb, var(--foreground) 15%, transparent);
+  --cn-line-3: color-mix(in srgb, var(--foreground) 28%, transparent);
+  --cn-text: var(--foreground);
+  --cn-text-2: color-mix(in srgb, var(--foreground) 80%, var(--background));
+  --cn-text-3: var(--muted-foreground);
+  --cn-text-4: color-mix(in srgb, var(--muted-foreground) 65%, var(--background));
+  --cn-gilt: var(--primary);
+  --cn-gilt-2: var(--primary-hover);
+  --cn-gilt-soft: color-mix(in srgb, var(--primary) 12%, transparent);
+  --cn-gilt-line: color-mix(in srgb, var(--primary) 45%, transparent);
+  --cn-vermilion: var(--vermilion);
+  --cn-vermilion-soft: color-mix(in srgb, var(--vermilion) 13%, transparent);
   --cn-slate: #7e8a92;
-  --cn-vignette: radial-gradient(120% 80% at 50% -10%, rgba(201, 164, 92, 0.06), transparent 60%);
+  --cn-vignette: var(--app-vignette);
   --cn-display: var(--font-display), "Cormorant Garamond", Garamond, "Times New Roman", serif;
   --cn-serif: var(--font-serif), "Source Serif 4", Georgia, serif;
   --cn-deva: var(--font-deva), "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", serif;
@@ -34,33 +36,15 @@
   color: var(--cn-text);
   font-family: var(--cn-serif);
   min-height: 100%;
-  color-scheme: dark;
 }
 
 html:not(.dark) .canon {
-  --cn-bg: #f1ebdf;
-  --cn-bg-2: #ebe4d6;
-  --cn-surface: #f8f4ec;
-  --cn-surface-2: #efe8db;
-  --cn-line: rgba(40, 32, 20, 0.08);
-  --cn-line-2: rgba(40, 32, 20, 0.15);
-  --cn-line-3: rgba(40, 32, 20, 0.28);
-  --cn-text: #1c1813;
-  --cn-text-2: #463e33;
-  --cn-text-3: #716756;
-  --cn-text-4: #a39883;
-  --cn-gilt: #8e6a24;
-  --cn-gilt-2: #6f5016;
-  --cn-gilt-soft: rgba(142, 106, 36, 0.1);
-  --cn-gilt-line: rgba(142, 106, 36, 0.45);
-  --cn-vermilion: #ad4426;
-  --cn-vermilion-soft: rgba(173, 68, 38, 0.1);
   --cn-slate: #6b7780;
-  --cn-vignette: radial-gradient(120% 80% at 50% -10%, rgba(142, 106, 36, 0.08), transparent 60%);
-  color-scheme: light;
+  --cn-gilt-soft: color-mix(in srgb, var(--primary) 10%, transparent);
+  --cn-vermilion-soft: color-mix(in srgb, var(--vermilion) 10%, transparent);
 }
 
-/* the cosmic stage (atlas, hero) stays obsidian in both themes */
+/* the cosmic stage (atlas, hero) stays deep night in both themes, tinted by the active accent */
 .canon .cn-stage {
   --cn-bg: #0b0a08;
   --cn-text: #ece4d1;
@@ -68,11 +52,20 @@ html:not(.dark) .canon {
   --cn-text-3: #8f8775;
   --cn-line: rgba(232, 221, 196, 0.08);
   --cn-line-2: rgba(232, 221, 196, 0.15);
-  --cn-gilt: #c9a45c;
+  --cn-gilt: color-mix(in srgb, var(--primary) 65%, #e3c584);
   --cn-gilt-2: #e3c584;
-  --cn-gilt-line: rgba(201, 164, 92, 0.45);
-  background: radial-gradient(80% 70% at 50% 40%, rgba(201, 164, 92, 0.07), transparent 70%), #0b0a08;
+  --cn-gilt-line: color-mix(in srgb, var(--cn-gilt) 50%, transparent);
+  background: radial-gradient(80% 70% at 50% 40%, color-mix(in srgb, var(--cn-gilt) 10%, transparent), transparent 70%), var(--cn-bg);
   color: var(--cn-text);
+}
+
+.canon .cn-stage-scrim {
+  background: linear-gradient(
+    to top,
+    var(--cn-bg) 0%,
+    color-mix(in srgb, var(--cn-bg) 52%, transparent) 55%,
+    transparent 100%
+  );
 }
 
 .canon a { color: inherit; }

@@ -12,9 +12,13 @@ import {
   buildHeadwordQuery,
   escapeRegex,
   hasWildcards,
+  headwordFilter,
   headwordMatchFilter,
+  indexedHeadwordFilters,
   meaningSearchText,
+  detectInputScript,
   rankingStage,
+  stemForms,
 } from "./lookup-query";
 import { getDictionaryInfo } from "./dictionary-catalog";
 
@@ -109,11 +113,19 @@ function withOrigins(
   return { $and: [originFilter(origins), match] };
 }
 
+/**
+ * For a match the word index cannot narrow. Left to itself MongoDB walks that
+ * index once per script and opens every entry each time; this reads them once.
+ */
+const READ_ONCE = { hint: { $natural: 1 } };
+
 async function runFacetPipeline(
   pipeline: Record<string, unknown>[],
+  options?: Prisma.InputJsonValue,
 ): Promise<{ hits: LookupHit[]; total: number }> {
   const raw = (await db.dictionaryWord.aggregateRaw({
     pipeline: pipeline as Prisma.InputJsonValue[],
+    options,
   })) as unknown as Array<{ total: { n: number }[]; results: RawDoc[] }>;
   const first = raw?.[0];
   return {
@@ -137,13 +149,20 @@ async function headwordLookup(
 
   const page =
     sort === "relevance"
-      ? [rankingStage(hq), sortStage, { $skip: p.offset }, { $limit: p.limit }, PROJECT_SEARCH_TEXT_OUT]
-      : [sortStage, { $skip: p.offset }, { $limit: p.limit }, rankingStage(hq), PROJECT_SEARCH_TEXT_OUT];
+      ? [rankingStage(hq), sortStage, { $skip: p.offset }, { $limit: p.limit }]
+      : [sortStage, { $skip: p.offset }, { $limit: p.limit }, rankingStage(hq)];
 
-  return runFacetPipeline([
-    { $match: withOrigins(headwordMatchFilter(hq), p.origins) },
-    { $facet: { total: [{ $count: "n" }], results: page } },
-  ]);
+  const filter = headwordFilter(p.query, p.mode);
+  if (!filter) return { hits: [], total: 0 };
+  return runFacetPipeline(
+    [
+      { $match: withOrigins(filter.match, p.origins) },
+      PROJECT_SEARCH_TEXT_OUT,
+      { $facet: { total: [{ $count: "n" }], results: page } },
+    ],
+    // chosen dictionaries are found by their own index
+    filter.indexed || p.origins.length ? undefined : READ_ONCE,
+  );
 }
 
 async function meaningLookup(
@@ -232,6 +251,124 @@ export async function lookupWords(p: LookupParams): Promise<LookupResult> {
   return { ...r, mode: p.mode, fellBack: false, browse: false };
 }
 
+/** Runs one pipeline over the headwords; MongoDB stops it after `maxTimeMS` */
+async function boundedPipeline<T>(
+  pipeline: Record<string, unknown>[],
+  maxTimeMS: number,
+): Promise<T[]> {
+  const raw = (await db.$runCommandRaw({
+    aggregate: "DictWords",
+    pipeline,
+    cursor: { batchSize: 1000 },
+    maxTimeMS,
+  } as unknown as Prisma.InputJsonObject)) as unknown as {
+    cursor?: { firstBatch?: T[] };
+  };
+  return raw.cursor?.firstBatch ?? [];
+}
+
+/** Entries of the longest headwords an inflected word can be cut down to */
+async function stemLookup(
+  query: string,
+  limit: number,
+  maxTimeMs: number,
+): Promise<LookupHit[]> {
+  const forms = stemForms(query);
+  if (!forms.length) return [];
+  const match = { $match: withOrigins({ "word.value": { $in: forms } }, []) };
+  const found = await boundedPipeline<{ _id: string }>(
+    [
+      match,
+      { $unwind: "$word" },
+      { $match: { "word.value": { $in: forms } } },
+      { $group: { _id: "$word.value" } },
+    ],
+    maxTimeMs,
+  );
+  const known = new Set(found.map((f) => f._id));
+  const stems = forms.filter((form) => known.has(form)).slice(0, 2);
+  const entries = await Promise.all(
+    stems.map((stem) =>
+      boundedPipeline<RawDoc>(
+        [
+          { $match: withOrigins({ "word.value": stem }, []) },
+          { $sort: { origin: 1, wordIndex: 1 } },
+          { $limit: limit },
+          PROJECT_SEARCH_TEXT_OUT,
+        ],
+        maxTimeMs,
+      ),
+    ),
+  );
+  return entries.flat().map(fromRaw);
+}
+
+/**
+ * - "exact": whole words
+ * - "prefix": whole words, then words starting with the query
+ * - "all": also the stem of an inflected word when it has no entry itself,
+ *   and, for Latin input found in no headword, entries by their meaning
+ */
+export type QuickLookupMode = "exact" | "prefix" | "all";
+
+/**
+ * The best few entries, for a box that looks things up as you type or tap.
+ * Every step reads a small part of the index and is stopped after
+ * `maxTimeMs`, so searches given up on do not pile up.
+ */
+export async function quickLookupWords(
+  rawQuery: string,
+  limit: number,
+  mode: QuickLookupMode = "prefix",
+  maxTimeMs = 3000,
+): Promise<LookupHit[]> {
+  const filters = indexedHeadwordFilters(rawQuery);
+  if (!filters) return [];
+
+  // enough to rank from, without sorting every word under a short prefix
+  const candidates = Math.max(60, limit);
+  const find = async (match: Record<string, unknown>) =>
+    (
+      await boundedPipeline<RawDoc>(
+        [
+          { $match: withOrigins(match, []) },
+          { $limit: candidates },
+          PROJECT_SEARCH_TEXT_OUT,
+          rankingStage(filters.query),
+          { $sort: { _tier: 1, _loose: 1, _len: 1, origin: 1, wordIndex: 1 } },
+          { $limit: limit },
+        ],
+        maxTimeMs,
+      )
+    ).map(fromRaw);
+
+  const [exact, prefix] = await Promise.all([
+    find(filters.exact),
+    mode === "exact" ? [] : find(filters.prefix),
+  ]);
+  const stems =
+    mode === "all" && exact.length === 0 && !hasWildcards(rawQuery)
+      ? await stemLookup(rawQuery, limit, maxTimeMs)
+      : [];
+  const hits = [
+    ...new Map(
+      [...exact, ...stems, ...prefix].map((hit) => [hit.id, hit]),
+    ).values(),
+  ].slice(0, limit);
+
+  if (!hits.length && mode === "all" && detectInputScript(rawQuery) === "latin") {
+    const byMeaning = await meaningLookup({
+      query: rawQuery,
+      mode: "meaning",
+      origins: [],
+      limit,
+      offset: 0,
+    });
+    return byMeaning.hits;
+  }
+  return hits;
+}
+
 export interface FacetCount {
   origin: string;
   count: number;
@@ -239,6 +376,7 @@ export interface FacetCount {
 
 async function groupByOrigin(
   match: Record<string, unknown>,
+  options?: Prisma.InputJsonValue,
 ): Promise<FacetCount[]> {
   const raw = (await db.dictionaryWord.aggregateRaw({
     pipeline: [
@@ -246,6 +384,7 @@ async function groupByOrigin(
       { $group: { _id: "$origin", n: { $sum: 1 } } },
       { $sort: { n: -1 } },
     ] as Prisma.InputJsonValue[],
+    options,
   })) as unknown as Array<{ _id: string; n: number }>;
   return (raw ?? [])
     .filter((r) => !String(r._id).startsWith("__"))
@@ -269,9 +408,12 @@ export async function lookupFacets(
   };
 
   if (mode === "meaning") return { mode, counts: await meaning() };
-  const hq = buildHeadwordQuery(query, mode);
-  if (!hq) return { mode, counts: [] };
-  const counts = await groupByOrigin(headwordMatchFilter(hq));
+  const filter = headwordFilter(query, mode);
+  if (!filter) return { mode, counts: [] };
+  const counts = await groupByOrigin(
+    filter.match,
+    filter.indexed ? undefined : READ_ONCE,
+  );
   if (counts.length === 0 && mode === "smart" && !hasWildcards(query)) {
     return { mode: "meaning", counts: await meaning() };
   }

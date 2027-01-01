@@ -77,7 +77,7 @@ const BROADER: Partial<Record<MatchMode, MatchMode[]>> = {
   prefix: ["contains", "meaning"],
   suffix: ["contains", "meaning"],
   contains: ["meaning"],
-  smart: ["meaning"],
+  smart: ["contains", "meaning"],
   meaning: ["smart"],
 };
 
@@ -188,6 +188,14 @@ export function DictionaryResultsList({
             No headword matches “{query}”, so these are entries that mention it
             in their <strong>meaning</strong>.
           </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={() => onModeChange("contains")}
+          >
+            Look inside words
+          </Button>
         </div>
       )}
 

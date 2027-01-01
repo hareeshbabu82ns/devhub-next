@@ -2,6 +2,8 @@ export const publicRoutes = [
   "/",
   "/sign-in",
   "/sign-up",
+  "/terms",
+  "/privacy",
   "/api/panchangam",
   "/api/health",
 ];

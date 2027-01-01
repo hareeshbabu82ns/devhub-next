@@ -1,6 +1,8 @@
 "use server";
 
 import { DictionaryWord } from "@/app/generated/prisma";
+import { auth } from "@/lib/auth";
+import { dictionarySpelling } from "@/lib/sanscript/search-terms";
 import { mapDbToDictionary } from "./utils";
 import { DictionaryItem } from "./types";
 import { MatchMode, parseMatchMode } from "@/lib/dictionary/lookup-query";
@@ -10,12 +12,14 @@ import {
   LookupHit,
   LookupSort,
   NeighbourEntry,
+  QuickLookupMode,
   getDictionaryStats,
   getEntryContext,
   getEntryRelations,
   locateInDictionary,
   lookupFacets,
   lookupWords,
+  quickLookupWords,
 } from "@/lib/dictionary/lookup-service";
 import { getDictionaryInfo } from "@/lib/dictionary/dictionary-catalog";
 
@@ -92,6 +96,27 @@ export async function lookupDictionary(
     fellBack: r.fellBack,
     browse: r.browse,
   };
+}
+
+/** What the quick dictionary shows for a typed or tapped word */
+export async function quickLookup(
+  query: string,
+  mode: QuickLookupMode,
+  language: string,
+  limit = 10,
+): Promise<Pick<DictionaryItem, "id" | "origin" | "word" | "description">[]> {
+  const session = await auth();
+  if (!session) throw new Error("Unauthorized");
+
+  const hits = await quickLookupWords(
+    dictionarySpelling(query ?? ""),
+    Math.min(Math.max(1, limit), 20),
+    mode,
+  );
+  return hits.map((hit) => {
+    const { id, origin, word, description } = toItem(hit, language);
+    return { id, origin, word, description };
+  });
 }
 
 export async function dictionaryFacets(

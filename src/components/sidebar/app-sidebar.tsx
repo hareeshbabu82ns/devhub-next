@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useSidebarMinimized } from "@/hooks/use-config";
 import { APP_VERSION } from "@/config/version";
 import { useSession } from "next-auth/react";
-import { Orbit, Sparkles, Telescope } from "lucide-react";
+import { Library, Orbit, Sparkles, Telescope } from "lucide-react";
 import type { NavItemProps } from "./components/nav-main";
 
 const getNavItems = (isAdmin: boolean): NavItemProps[] => {
@@ -27,6 +27,12 @@ const getNavItems = (isAdmin: boolean): NavItemProps[] => {
       title: "Dashboard",
       path: "/dashboard",
       icon: <Icons.home className="size-4 stroke-2 text-inherit" />,
+    },
+    {
+      title: "Library",
+      path: "/entities",
+      excludeSearchParams: ["type"],
+      icon: <Library className="size-4 stroke-2 text-inherit" />,
     },
     {
       title: "Gods",
@@ -48,6 +54,7 @@ const getNavItems = (isAdmin: boolean): NavItemProps[] => {
     {
       title: "Universe",
       path: "/universe",
+      exact: true,
       icon: <Orbit className="size-4 stroke-2 text-inherit" />,
     },
     {
@@ -129,6 +136,10 @@ const getNavItems = (isAdmin: boolean): NavItemProps[] => {
       {
         title: "General",
         path: "/settings/general",
+      },
+      {
+        title: "AI",
+        path: "/settings/ai",
       },
       {
         title: "Security",

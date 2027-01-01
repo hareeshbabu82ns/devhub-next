@@ -20,7 +20,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { X, ExternalLinkIcon, SearchIcon } from "lucide-react";
+import { ExternalLinkIcon, SearchIcon } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -36,10 +36,19 @@ import {
   createFocusRestoration,
   getAriaAnnouncer,
 } from "@/lib/accessibility/focus-management";
-import { useDictionarySearch } from "@/hooks/use-dictionary-search";
+import { useQuery } from "@tanstack/react-query";
+import { quickLookup } from "@/app/(app)/dictionary/lookup-actions";
+import { useLanguageAtomValue } from "@/hooks/use-config";
+import { useDebounce } from "@/hooks/use-debounce";
+import { plainText } from "@/lib/ai/rag/text";
+import { QUERY_STALE_TIME_LONG } from "@/lib/constants";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useDictionaryFilters } from "@/hooks/use-dictionary-filters";
 import { SearchMode } from "@/lib/dictionary/types";
+import {
+  DICTIONARY_LOOKUP_EVENT,
+  type DictionaryLookupEventDetail,
+} from "@/lib/dictionary/popup-event";
 import {
   Select,
   SelectContent,
@@ -93,20 +102,28 @@ export function DictionaryPopupWidget() {
     enabled: true,
   });
 
-  // Dictionary search hook
-  const searchHook = useDictionarySearch({
-    defaultLimit: 10, // Show fewer results in popup
-    enabled: isOpen,
+  const language = useLanguageAtomValue();
+  const typed = searchQuery.trim();
+  const lookedUp = useDebounce(typed, 250);
+  const lookupMode =
+    searchMode === SearchMode.KEY_EXACT
+      ? "exact"
+      : searchMode === SearchMode.KEY_PREFIX
+        ? "prefix"
+        : "all";
+  const {
+    data: results = [],
+    isFetching,
+    error,
+  } = useQuery({
+    queryKey: ["dictionary-quick-lookup", lookedUp, lookupMode, language],
+    queryFn: () => quickLookup(lookedUp, lookupMode, language),
+    enabled: isOpen && lookedUp.length > 0,
+    staleTime: QUERY_STALE_TIME_LONG,
+    retry: 1,
   });
-
-  // Update search term when query changes
-  useEffect(() => {
-    if (isOpen) {
-      searchHook.setSearchTerm(searchQuery);
-    }
-  }, [searchQuery, isOpen]);
-
-  const { results, isLoading, error } = searchHook;
+  // also while the typing has not settled: what is shown is for another word
+  const isLoading = typed.length > 0 && (isFetching || lookedUp !== typed);
 
   // T118: Focus restoration - save focus when opening
   const openPopup = useCallback((prefilledText?: string) => {
@@ -119,6 +136,20 @@ export function DictionaryPopupWidget() {
     // T124: Announce to screen readers
     getAriaAnnouncer().announce("Dictionary popup opened");
   }, []);
+
+  // Allow any page (e.g. Reader tap-to-define) to open the lookup popup with a word
+  useEffect(() => {
+    const handleLookupEvent = (event: Event) => {
+      const detail = (event as CustomEvent<DictionaryLookupEventDetail>).detail;
+      if (detail?.word) {
+        openPopup(detail.word);
+      }
+    };
+    window.addEventListener(DICTIONARY_LOOKUP_EVENT, handleLookupEvent);
+    return () => {
+      window.removeEventListener(DICTIONARY_LOOKUP_EVENT, handleLookupEvent);
+    };
+  }, [openPopup]);
 
   // T118: Focus restoration - restore focus when closing
   const closePopup = useCallback(() => {
@@ -201,7 +232,7 @@ export function DictionaryPopupWidget() {
   // T121: Click-outside-to-close is handled by Dialog component default behavior
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && closePopup()}>
       <DialogContent
         ref={popupRef}
         className={`
@@ -215,17 +246,9 @@ export function DictionaryPopupWidget() {
         aria-label="Dictionary Quick Lookup" // T124: ARIA labels
         aria-describedby="popup-description"
       >
-        <DialogHeader className="flex flex-row items-center justify-between">
+        {/* the dialog brings its own close button */}
+        <DialogHeader>
           <DialogTitle id="popup-title">Quick Dictionary Lookup</DialogTitle>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={closePopup}
-            aria-label="Close dictionary popup" // T124
-            className="h-8 w-8"
-          >
-            <X className="h-4 w-4" />
-          </Button>
         </DialogHeader>
 
         <p id="popup-description" className="sr-only">
@@ -327,7 +350,7 @@ export function DictionaryPopupWidget() {
             variant="outline"
             size="sm"
             onClick={handleOpenInFullPage}
-            className="w-full"
+            className="w-full shrink-0"
             aria-label="Open in full dictionary page" // T124
           >
             <ExternalLinkIcon className="mr-2 h-4 w-4" />
@@ -359,17 +382,17 @@ export function DictionaryPopupWidget() {
             </div>
           )}
 
-          {!isLoading && !error && searchQuery && results.length === 0 && (
+          {!isLoading && !error && typed && results.length === 0 && (
             <div className="text-center py-8 text-muted-foreground">
               No results found for &quot;{searchQuery}&quot;
             </div>
           )}
 
-          {!isLoading && !error && results.length > 0 && (
+          {!isLoading && !error && typed && results.length > 0 && (
             <div className="space-y-2">
-              {results.slice(0, 10).map((result: any, index: number) => (
+              {results.map((result) => (
                 <div
-                  key={result.id || index}
+                  key={result.id}
                   className="p-3 border rounded-lg hover:bg-accent/50 transition-colors cursor-pointer"
                   onClick={() => {
                     router.push(`/dictionary/${result.id}`);
@@ -379,16 +402,11 @@ export function DictionaryPopupWidget() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-sm truncate">
-                        {result.word?.[0]?.value || result.phonetic || "N/A"}
+                        {result.word}
                       </div>
-                      {result.phonetic && (
-                        <div className="text-xs text-muted-foreground truncate">
-                          {result.phonetic}
-                        </div>
-                      )}
-                      {result.description?.[0]?.value && (
-                        <div className="text-xs mt-1 line-clamp-2">
-                          {result.description[0].value}
+                      {result.description && (
+                        <div className="text-xs mt-1 line-clamp-3 text-muted-foreground">
+                          {plainText(result.description)}
                         </div>
                       )}
                     </div>

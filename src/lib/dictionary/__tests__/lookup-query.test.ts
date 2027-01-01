@@ -1,9 +1,13 @@
 import {
   buildHeadwordQuery,
   detectInputScript,
+  headwordFilter,
+  indexedHeadwordFilters,
   looseItransPattern,
+  looseItransStarts,
   meaningSearchText,
   parseMatchMode,
+  stemForms,
 } from "../lookup-query";
 
 const loose = (q: string) => new RegExp(`^${looseItransPattern(q)}$`, "i");
@@ -132,5 +136,139 @@ describe("parseMatchMode", () => {
     expect(parseMatchMode("key-prefix")).toBe("prefix");
     expect(parseMatchMode(null)).toBe("smart");
     expect(parseMatchMode("meaning")).toBe("meaning");
+  });
+});
+
+describe("indexedHeadwordFilters", () => {
+  type Clause = {
+    word: {
+      $elemMatch: {
+        value: { $regex: string; $options?: string; $gte: string; $lt: string };
+      };
+    };
+  };
+  /** Whether a stored word passes the regex and the bounds of any clause */
+  const finds = (query: string, stored: string, which: "exact" | "prefix") => {
+    const filters = indexedHeadwordFilters(query);
+    const clauses = (filters?.[which] as { $or: Clause[] } | undefined)?.$or ?? [];
+    return clauses.some(({ word: { $elemMatch: { value } } }) => {
+      const bytes = Buffer.from(stored);
+      return (
+        new RegExp(value.$regex, value.$options).test(stored) &&
+        Buffer.compare(bytes, Buffer.from(value.$gte)) >= 0 &&
+        Buffer.compare(bytes, Buffer.from(value.$lt)) < 0
+      );
+    });
+  };
+
+  it.each([
+    ["krishna", "kRRiShNa"],
+    ["Krishna", "kRRiShNa"],
+    ["siva", "shiva"],
+    ["gyana", "j~nAna"],
+    ["jnana", "j~nAna"],
+    ["eesha", "Isha"],
+    ["ooma", "umA"],
+    ["wana", "vana"],
+    ["xatriya", "kShatriya"],
+    ["dharma", "धर्म"],
+    ["dharm", "धर्म"],
+    ["dharm", "dharmakShetra"],
+    ["Rāma", "rāma"],
+    ["Rāma", "राम"],
+    ["రామ", "రామదాస"],
+    ["రామ", "रामदास"],
+    ["राम", "रामदास"],
+  ])("keeps %s finding %s", (query, stored) => {
+    expect(finds(query, stored, "prefix")).toBe(true);
+  });
+
+  it("separates whole words from words that only start with the query", () => {
+    expect(finds("dharma", "धर्म", "exact")).toBe(true);
+    expect(finds("dharma", "धर्मक्षेत्र", "exact")).toBe(false);
+    expect(finds("dharma", "धर्मक्षेत्र", "prefix")).toBe(true);
+  });
+
+  it("bounds every clause, so no search reads the whole index", () => {
+    for (const query of ["krishna", "राम", "రామ", "Rāma", "zzqqxx", "dh*ma"]) {
+      const filters = indexedHeadwordFilters(query)!;
+      for (const side of [filters.exact, filters.prefix]) {
+        const clauses = (side as { $or: Clause[] }).$or;
+        expect(clauses.length).toBeGreaterThan(0);
+        for (const { word } of clauses) {
+          expect(word.$elemMatch.value.$gte.length).toBeGreaterThan(0);
+          expect(word.$elemMatch.value.$lt > word.$elemMatch.value.$gte).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("has nothing to look up without a first letter", () => {
+    expect(indexedHeadwordFilters("  ")).toBeNull();
+    expect(indexedHeadwordFilters("*ma")).toBeNull();
+  });
+
+  it("starts loose spellings from every letter they can stand for", () => {
+    for (const typed of ["jnana", "gyana", "xa", "ksha", "isha", "uma", "nara", "vana", "siva"]) {
+      const pattern = new RegExp(`^${looseItransPattern(typed)}$`, "i");
+      for (const stored of ["j~nAna", "jnAna", "gyAna", "kSha", "xa", "IshA", "eeshA", "umA", "oomA", "nara", "wana", "shiva"]) {
+        if (pattern.test(stored)) expect(looseItransStarts(typed)).toContain(stored[0]);
+      }
+    }
+  });
+});
+
+describe("headwordFilter", () => {
+  it("answers smart, exact and prefix searches from the word index", () => {
+    const indexed = indexedHeadwordFilters("dharma")!;
+    expect(headwordFilter("dharma", "smart")).toEqual({ match: indexed.prefix, indexed: true });
+    expect(headwordFilter("dharma", "prefix")).toEqual({ match: indexed.prefix, indexed: true });
+    expect(headwordFilter("dharma", "exact")).toEqual({ match: indexed.exact, indexed: true });
+  });
+
+  it("treats a smart wildcard as the whole word", () => {
+    expect(headwordFilter("kR*a", "smart")).toEqual({
+      match: indexedHeadwordFilters("kR*a")!.exact,
+      indexed: true,
+    });
+  });
+
+  it.each([
+    ["dharma", "contains"],
+    ["dharma", "suffix"],
+    ["*dharma", "smart"],
+  ] as const)("reads every entry for %s in %s mode", (query, mode) => {
+    expect(headwordFilter(query, mode)?.indexed).toBe(false);
+  });
+
+  it("has no filter for an empty query", () => {
+    expect(headwordFilter(" ", "smart")).toBeNull();
+    expect(headwordFilter("*", "contains")).toBeNull();
+  });
+});
+
+describe("stemForms", () => {
+  it.each([
+    ["महाभागं", "महाभाग"],
+    ["देवाः", "देव"],
+    ["रामेण", "राम"],
+    ["भगवता", "भगवत्"],
+    ["రామేణ", "राम"],
+    ["mahābhāgaṃ", "महाभाग"],
+  ])("cuts %s down to %s", (word, stem) => {
+    expect(stemForms(word)).toContain(stem);
+  });
+
+  it("goes from longest to shortest and stops at a third of the word", () => {
+    const lengths = stemForms("काकुत्स्थज्वलनोपमम्").map(
+      (form) => [...form.replace(/्$/, "")].length,
+    );
+    expect(lengths).toEqual([...lengths].sort((a, b) => b - a));
+    expect(Math.min(...lengths)).toBeGreaterThanOrEqual(5);
+  });
+
+  it("has nothing to cut from a very short word", () => {
+    expect(stemForms("च")).toEqual([]);
+    expect(stemForms("")).toEqual([]);
   });
 });
