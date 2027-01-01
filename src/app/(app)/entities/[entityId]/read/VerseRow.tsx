@@ -4,18 +4,30 @@ import { memo, useMemo } from "react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ExternalLink, Play, Square, Volume2 } from "lucide-react";
+import {
+  Copy,
+  ExternalLink,
+  NotebookPen,
+  Play,
+  Sparkles,
+  Square,
+  Volume2,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { ReaderVerse } from "@/lib/db/reader";
+import { openDictionaryPopup } from "@/lib/dictionary/popup-event";
 import {
   readableMeaning,
   readableText,
   textInScript,
+  textToCopy,
   verseParts,
 } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 import { fontOf } from "./titles";
+import type { VerseStudyTab } from "./VerseStudySheet";
 
 export type LoadedVerse = ReaderVerse & {
   /** Position among all verses */
@@ -44,6 +56,7 @@ const VerseRow = memo(function VerseRow({
   preparing,
   canSpeak,
   onToggle,
+  onStudy,
 }: {
   verse: LoadedVerse;
   href: string;
@@ -59,6 +72,7 @@ const VerseRow = memo(function VerseRow({
   preparing: boolean;
   canSpeak: boolean;
   onToggle: (verse: LoadedVerse) => void;
+  onStudy?: (verse: LoadedVerse, tab: VerseStudyTab) => void;
 }) {
   const main = useMemo(
     () => verseParts(readableText(verse.text, language)),
@@ -76,6 +90,24 @@ const VerseRow = memo(function VerseRow({
     : "";
   const heard = state === "heard";
   const number = main.number || String(verse.number);
+
+  const handleWordDoubleClick = () => {
+    const selected = window.getSelection()?.toString().trim();
+    if (selected) openDictionaryPopup(selected);
+  };
+
+  const handleCopy = async () => {
+    const payload = textToCopy(
+      [main.speaker, main.text, meaning].filter(Boolean).join("\n\n"),
+    );
+    if (!payload) return;
+    try {
+      await navigator.clipboard.writeText(payload);
+      toast.success(`Verse ${number} copied`);
+    } catch {
+      toast.error("Could not copy verse");
+    }
+  };
 
   return (
     <article
@@ -126,6 +158,40 @@ const VerseRow = memo(function VerseRow({
             )}
           </Button>
         )}
+        {onStudy && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 text-muted-foreground hover:text-primary"
+              title="Notes & commentaries"
+              aria-label={`Notes and commentaries for verse ${number}`}
+              onClick={() => onStudy(verse, "notes")}
+            >
+              <NotebookPen className="size-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 text-muted-foreground hover:text-primary"
+              title="Ask AI about this verse"
+              aria-label={`Ask AI about verse ${number}`}
+              onClick={() => onStudy(verse, "ai")}
+            >
+              <Sparkles className="size-3.5" />
+            </Button>
+          </>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground"
+          title="Copy verse"
+          aria-label={`Copy verse ${number}`}
+          onClick={() => void handleCopy()}
+        >
+          <Copy className="size-3.5" />
+        </Button>
         <Button
           variant="ghost"
           size="icon"
@@ -155,7 +221,12 @@ const VerseRow = memo(function VerseRow({
         )}
         {main.text && (
           <p
-            className={cn("whitespace-pre-line break-words", fontOf(language))}
+            onDoubleClick={handleWordDoubleClick}
+            title="Double-click a word to look it up in the dictionary"
+            className={cn(
+              "whitespace-pre-line break-words selection:bg-primary/20",
+              fontOf(language),
+            )}
             style={{ fontSize: size, lineHeight: spacing }}
           >
             {main.text}
@@ -163,6 +234,8 @@ const VerseRow = memo(function VerseRow({
         )}
         {second && (
           <p
+            onDoubleClick={handleWordDoubleClick}
+            title="Double-click a word to look it up in the dictionary"
             className={cn(
               "whitespace-pre-line break-words pt-3 text-muted-foreground",
               LATIN.has(secondScript)

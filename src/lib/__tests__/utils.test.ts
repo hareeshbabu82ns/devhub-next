@@ -264,3 +264,14 @@ describe("Utils Functions", () => {
     });
   });
 });
+
+describe("avatarAltName", () => {
+  it("takes the first letter of each name", () => {
+    expect(avatarAltName("sita devi")).toBe("SD");
+  });
+
+  it("copes with no name and stray spaces", () => {
+    expect(avatarAltName("")).toBe("");
+    expect(avatarAltName(" Ada  Lovelace ")).toBe("AL");
+  });
+});

@@ -29,7 +29,7 @@ export default async function CanonHome() {
       {/* hero */}
       <section className="cn-stage relative overflow-hidden rounded-[2px]">
         <CanonArt eager slot="hero" alt="An armillary sphere of gilt rings with constellations on either side" className="block aspect-[21/9] w-full object-cover opacity-90" />
-        <div className="absolute inset-0 flex flex-col items-center justify-end bg-gradient-to-t from-[#0b0a08] via-[#0b0a08]/50 to-transparent px-6 pb-8 text-center">
+        <div className="cn-stage-scrim absolute inset-0 flex flex-col items-center justify-end px-6 pb-8 text-center">
           <Eyebrow>Viśvarūpa · विश्वरूप</Eyebrow>
           {o.epigraph ? (
             <figure className="cn-rise mt-4 max-w-3xl">

@@ -16,6 +16,7 @@ import AudioEngine from "../audio-player/AudioEngine";
 import { PlaylistSheet } from "../audio-player/PlaylistSheet";
 import { PlaylistSheetProvider } from "@/hooks/use-playlist-sheet";
 import QuickAccessMenuTrigger from "./QuickAccessMenuTrigger";
+import { CommandPalette } from "./CommandPalette";
 import { useSidebarMinimized } from "@/hooks/use-config";
 import { cn } from "@/lib/utils";
 import { DictionaryPopupWidget } from "@/components/features/dictionary/DictionaryPopupWidget";
@@ -91,7 +92,8 @@ const TopNavBar = () => {
           <SidebarTrigger className="-ml-1 shrink-0" />
           <AudioPlayer />
         </div>
-        <div className="flex shrink-0 flex-row gap-1">
+        <div className="flex shrink-0 flex-row items-center gap-1">
+          <CommandPalette />
           <QuickAccessMenuTrigger />
         </div>
       </div>

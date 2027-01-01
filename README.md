@@ -28,7 +28,7 @@ Tailwind CSS 4 and shadcn/ui.
 
 ## Getting started
 
-You need Node.js 24, pnpm 9 and a MongoDB **replica set**. A single node is enough, but a standalone server is not:
+You need Node.js 26, pnpm 9 and a MongoDB **replica set**. A single node is enough, but a standalone server is not:
 saving uses transactions. MongoDB Atlas is already a replica set.
 
 1. Install the packages, then generate the Prisma client (installing does not do that):

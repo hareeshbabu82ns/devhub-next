@@ -42,12 +42,13 @@ const Page = () => {
     <EntitySearchTiles
       key={`entity-tiles-${type}`}
       forTypes={type ? [type] : CONTAINERS}
+      topLevelOnly={!type}
       mode="browse"
       onTileClicked={onTileClicked}
       onEditClicked={(tile) => router.push(`/entities/${tile.id}/edit`)}
       toolbar={
-        <h1 className="truncate pl-1 text-2xl">
-          {type ? (TITLES[type] ?? entityTypeLabel(type)) : "All content"}
+        <h1 className="font-display truncate pl-1 text-2xl sm:text-3xl">
+          {type ? (TITLES[type] ?? entityTypeLabel(type)) : "Library"}
         </h1>
       }
       actions={

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
+import { roundTo } from "./round";
 
 /**
  * Image slots of the Canon pages. Each slot looks for your own artwork under
@@ -133,10 +134,10 @@ export function Engraving({ variant = "plate", seed = "canon", monogram }: { var
         <line
           key={`r${i}`}
           className="fine"
-          x1={cx + Math.cos(a) * R * 0.18}
-          y1={cy + Math.sin(a) * R * 0.18}
-          x2={cx + Math.cos(a) * R * (i % 4 === 0 ? 1.08 : 0.95)}
-          y2={cy + Math.sin(a) * R * (i % 4 === 0 ? 1.08 : 0.95)}
+          x1={roundTo(cx + Math.cos(a) * R * 0.18)}
+          y1={roundTo(cy + Math.sin(a) * R * 0.18)}
+          x2={roundTo(cx + Math.cos(a) * R * (i % 4 === 0 ? 1.08 : 0.95))}
+          y2={roundTo(cy + Math.sin(a) * R * (i % 4 === 0 ? 1.08 : 0.95))}
         />
       ))}
       {rings.map((rr, i) => (
@@ -150,8 +151,8 @@ export function Engraving({ variant = "plate", seed = "canon", monogram }: { var
       ))}
       {[0, 1, 2, 3].map((k) => {
         const a = (TAU * k) / 4 - Math.PI / 2;
-        const x = cx + Math.cos(a) * R;
-        const y = cy + Math.sin(a) * R;
+        const x = roundTo(cx + Math.cos(a) * R);
+        const y = roundTo(cy + Math.sin(a) * R);
         return <path key={`f${k}`} d={`M${x} ${y - 7} L${x + 4} ${y} L${x} ${y + 7} L${x - 4} ${y} Z`} className="main" fill="currentColor" fillOpacity={0.5} />;
       })}
       {constellations.map((pts, k) => (

@@ -8,6 +8,7 @@ import {
   readableText,
   sectionOffsets,
   textInScript,
+  textToCopy,
   verseAt,
   verseParts,
   verseTextForVoice,
@@ -207,5 +208,27 @@ describe("the place of a verse", () => {
     expect(indexOfVerse(sections, "b", 9)).toBe(4);
     expect(indexOfVerse(sections, "gone", 2)).toBe(0);
     expect(verseAt(sections, 99)).toEqual({ section: 0, number: 1 });
+  });
+});
+
+describe("textToCopy", () => {
+  it("drops the marks of a commentary and keeps its lines", () => {
+    expect(
+      textToCopy(
+        "तप्यमाने तपो देवे\u00a0।  \n सेनापतिम्\u00a0॥\n\n**M N Dutt**:  \n\nOn that *celestial* being.\n\n---\n**Summary**:  \n\nIn olden days",
+      ),
+    ).toBe(
+      "तप्यमाने तपो देवे ।\nसेनापतिम् ॥\n\nM N Dutt:\n\nOn that celestial being.\n\nSummary:\n\nIn olden days",
+    );
+  });
+
+  it("removes headings and quote marks", () => {
+    expect(textToCopy("## Meaning\n> a verse")).toBe("Meaning\na verse");
+  });
+
+  it("leaves text that only looks like marks", () => {
+    expect(textToCopy("2 * 3 * 4, snake_case_word, a - b")).toBe(
+      "2 * 3 * 4, snake_case_word, a - b",
+    );
   });
 });

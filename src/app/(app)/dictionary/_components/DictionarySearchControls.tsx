@@ -28,7 +28,7 @@ export const MATCH_MODE_INFO: Record<
 > = {
   smart: {
     label: "Smart",
-    hint: "Exact headwords first, then words starting with it, then words containing it. Falls back to meanings when no headword matches.",
+    hint: "Exact headwords first, then words starting with it. Falls back to meanings when no headword matches.",
     example: "dharma",
   },
   exact: {
@@ -48,7 +48,7 @@ export const MATCH_MODE_INFO: Record<
   },
   contains: {
     label: "Contains",
-    hint: "The text appears anywhere in the headword",
+    hint: "The text appears anywhere in the headword. Reads every entry, so it takes a few seconds.",
     example: "bandh",
   },
   meaning: {

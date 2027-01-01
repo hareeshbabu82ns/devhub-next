@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { AtlasHub, CanonPack } from "@/lib/visvarupa/canon";
 import { VV_KIND_COLOR } from "@/lib/visvarupa/ontology";
+import { roundTo } from "./round";
 
 /**
  * The cross-text atlas: one plate per text on a wide ellipse, the shared
@@ -30,15 +31,20 @@ export function Atlas({ packs, hubs }: { packs: CanonPack[]; hubs: AtlasHub[] })
     const plates = packs.map((p, i) => {
       const a = -Math.PI / 2 + (2 * Math.PI * i) / packs.length;
       angle.set(p.packId, a);
-      return { ...p, a, x: CX + RX * Math.cos(a), y: CY + RY * Math.sin(a) };
+      return { ...p, a, x: roundTo(CX + RX * Math.cos(a)), y: roundTo(CY + RY * Math.sin(a)) };
     });
     const byRing = new Map<string, (AtlasHub & { angle: number })[]>();
     for (const h of hubs) {
       const as = h.packs.map((p) => angle.get(p)).filter((a): a is number => a !== undefined);
       if (as.length < 2) continue;
-      const a = Math.atan2(
-        as.reduce((s, x) => s + Math.sin(x), 0),
-        as.reduce((s, x) => s + Math.cos(x), 0),
+      // rounded before sorting: hubs of the same texts must tie, not fall in
+      // whichever order the last digit gives
+      const a = roundTo(
+        Math.atan2(
+          as.reduce((s, x) => s + Math.sin(x), 0),
+          as.reduce((s, x) => s + Math.cos(x), 0),
+        ),
+        6,
       );
       const ring = RING[h.kind] ? h.kind : "concept";
       if (!byRing.has(ring)) byRing.set(ring, []);
@@ -70,7 +76,7 @@ export function Atlas({ packs, hubs }: { packs: CanonPack[]; hubs: AtlasHub[] })
       const stagger = list.length > 40;
       list.forEach((h, i) => {
         const f = stagger && i % 2 ? k * 0.8 : k;
-        placed.push({ ...h, x: CX + RX * f * Math.cos(h.angle), y: CY + RY * f * Math.sin(h.angle) });
+        placed.push({ ...h, x: roundTo(CX + RX * f * Math.cos(h.angle)), y: roundTo(CY + RY * f * Math.sin(h.angle)) });
       });
     }
     return { plates, placed };
@@ -102,7 +108,7 @@ export function Atlas({ packs, hubs }: { packs: CanonPack[]; hubs: AtlasHub[] })
         ))}
         {[0, 1, 2, 3, 4, 5].map((i) => {
           const a = (Math.PI * i) / 6;
-          return <line key={i} x1={CX - Math.cos(a) * RX} y1={CY - Math.sin(a) * RY} x2={CX + Math.cos(a) * RX} y2={CY + Math.sin(a) * RY} stroke="var(--cn-gilt)" strokeOpacity={0.06} />;
+          return <line key={i} x1={roundTo(CX - Math.cos(a) * RX)} y1={roundTo(CY - Math.sin(a) * RY)} x2={roundTo(CX + Math.cos(a) * RX)} y2={roundTo(CY + Math.sin(a) * RY)} stroke="var(--cn-gilt)" strokeOpacity={0.06} />;
         })}
         {/* threads hub → texts */}
         {layout.placed.map((h) =>

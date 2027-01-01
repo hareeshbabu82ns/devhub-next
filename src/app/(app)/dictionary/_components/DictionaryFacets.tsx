@@ -19,6 +19,8 @@ interface DictionaryFacetsProps {
   query: string;
   mode: MatchMode;
   origins: string[];
+  /** False while the results load: requests go one by one, and they come first */
+  ready: boolean;
   onSelect: (origins: string[]) => void;
 }
 
@@ -26,18 +28,19 @@ export function DictionaryFacets({
   query,
   mode,
   origins,
+  ready,
   onSelect,
 }: DictionaryFacetsProps) {
-  const { data, isLoading } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: ["dictionaryFacets", query, mode],
     queryFn: () => dictionaryFacets(query, mode),
-    enabled: query.trim().length > 0,
+    enabled: ready && query.trim().length > 0,
     staleTime: QUERY_STALE_TIME_LONG,
   });
 
   if (!query.trim()) return null;
 
-  if (isLoading) {
+  if (isPending) {
     return (
       <div className="flex gap-1.5 overflow-hidden" aria-busy="true">
         {Array.from({ length: 5 }).map((_, i) => (

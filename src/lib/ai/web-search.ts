@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import * as cheerio from "cheerio";
+import { Parser } from "htmlparser2";
 import { db } from "@/lib/db";
 import { decryptSecret } from "./providers";
 
@@ -303,24 +304,64 @@ const resolvesToPublicAddress = async (raw: string) => {
   }
 };
 
-/** The readable text of an HTML page. */
+/** Left out of a page's text: what surrounds the content or is not text. */
+const SKIPPED_TAGS = new Set(
+  "title script style noscript nav header footer aside form iframe svg button select".split(
+    " ",
+  ),
+);
+/** Text after one of these starts on a new line. */
+const LINE_TAGS = new Set(
+  "p h1 h2 h3 h4 h5 h6 li br div tr blockquote pre".split(" "),
+);
+/** Browsers stop nesting here too; real pages stay far below it. */
+const PAGE_MAX_DEPTH = 512;
+
+/**
+ * The readable text of an HTML page: its first article, else its first main
+ * part, else all of it.
+ *
+ * The page can be anyone's, so it is read as a stream of tags. Building the
+ * document (cheerio) can take a minute or more at the size allowed here, and
+ * nothing else runs meanwhile. Past the depth limit the rest is not read.
+ */
 export const pageText = (html: string, maxChars = PAGE_MAX_CHARS) => {
-  const $ = cheerio.load(html);
-  $(
-    "script, style, noscript, nav, header, footer, aside, form, iframe, svg, button, select",
-  ).remove();
-  // .text() runs blocks together; keep paragraphs apart
-  $("p, h1, h2, h3, h4, h5, h6, li, br, div, tr, blockquote, pre").after("\n");
-  const root = $("article").first().length
-    ? $("article").first()
-    : $("main").first().length
-      ? $("main").first()
-      : $("body");
-  const text = root
-    .text()
-    .replace(/[ \t\r\f\v]+/g, " ")
+  const parts: string[] = [];
+  const regions: Partial<
+    Record<string, { depth: number; start: number; end?: number }>
+  > = {};
+  let depth = 0;
+  let skipping = 0;
+
+  const parser = new Parser({
+    onopentagname(name) {
+      depth++;
+      if (depth > PAGE_MAX_DEPTH) parser.pause();
+      if (SKIPPED_TAGS.has(name)) skipping++;
+      else if (!skipping && (name === "article" || name === "main")) {
+        regions[name] ??= { depth, start: parts.length };
+      }
+    },
+    ontext(text) {
+      if (!skipping) parts.push(text);
+    },
+    onclosetag(name) {
+      const region = regions[name];
+      if (region?.depth === depth) region.end ??= parts.length;
+      depth--;
+      if (SKIPPED_TAGS.has(name)) skipping--;
+      else if (!skipping && LINE_TAGS.has(name)) parts.push("\n");
+    },
+  });
+  parser.end(html);
+
+  const root = regions.article ?? regions.main;
+  const text = parts
+    .slice(root?.start, root?.end)
+    .join("")
+    // first every other kind of space: the next pattern is slow on long runs
+    .replace(/[^\S\n]+/g, " ")
     .replace(/\s*\n\s*/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
     .trim();
   return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
 };

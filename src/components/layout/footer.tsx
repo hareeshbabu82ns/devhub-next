@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { APP_VERSION } from "@/config/version";
+import { siteConfig } from "@/config/site";
 
 export function Footer() {
     return (
@@ -16,9 +17,9 @@ export function Footer() {
                         <Link href="/terms" className="text-sm text-foreground/70 hover:text-primary transition-colors">
                             Terms of Service
                         </Link>
-                        <Link href="/contact" className="text-sm text-foreground/70 hover:text-primary transition-colors">
+                        <a href={`mailto:${siteConfig.links.email}`} className="text-sm text-foreground/70 hover:text-primary transition-colors">
                             Contact
-                        </Link>
+                        </a>
                     </div>
                 </div>
             </div>

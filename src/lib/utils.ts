@@ -11,6 +11,7 @@ export const convertFileToUrl = (file: File) => URL.createObjectURL(file);
 export function avatarAltName(name: string) {
   return name
     ?.split(" ")
+    .filter(Boolean)
     .map((word: string) => word[0].toUpperCase())
     .join("");
 }

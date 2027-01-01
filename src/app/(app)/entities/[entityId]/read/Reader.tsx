@@ -67,6 +67,7 @@ import ReaderDock from "./ReaderDock";
 import ReaderSettingsButton from "./ReaderSettingsButton";
 import { bookTitle, chapterTitle, partTitle } from "./titles";
 import VerseRow, { type LoadedVerse } from "./VerseRow";
+import VerseStudySheet, { type VerseStudyTab } from "./VerseStudySheet";
 
 /** Above this, only the chapter is queued: a queue holds 5000 recordings. */
 const MAX_QUEUED_VERSES = 4000;
@@ -107,6 +108,13 @@ export default function Reader({
   const currentRef = useRef(current);
   /** The last verses may be too short to reach the reading line */
   const [atEnd, setAtEnd] = useState(false);
+  const [study, setStudy] = useState<{
+    verse: LoadedVerse;
+    tab: VerseStudyTab;
+  } | null>(null);
+  const openStudy = useCallback((verse: LoadedVerse, tab: VerseStudyTab) => {
+    setStudy({ verse, tab });
+  }, []);
 
   const verses = useInfiniteQuery({
     queryKey: ["entity", outline.id, "reader", start - (start % READER_PAGE_SIZE)],
@@ -674,6 +682,7 @@ export default function Reader({
                   preparing={preparing && heardId === verse.id}
                   canSpeak={canRecord || deviceSupported}
                   onToggle={toggleVerse}
+                  onStudy={openStudy}
                 />
                 {verse.number < sections[verse.section].count && (
                   <VerseDivider />
@@ -719,6 +728,26 @@ export default function Reader({
           )}
         </div>
       </div>
+      <VerseStudySheet
+        verse={study?.verse ?? null}
+        reference={
+          study
+            ? `${chapterTitle(outline, sections[study.verse.section], language)} · Verse ${study.verse.number}`
+            : ""
+        }
+        href={
+          study
+            ? `/entities/${sections[study.verse.section].id}/child/${study.verse.id}`
+            : ""
+        }
+        language={language}
+        meaningLanguage={settings.meaning ? meaningLanguage : null}
+        tab={study?.tab ?? "notes"}
+        onTabChange={(tab) =>
+          setStudy((prev) => (prev ? { ...prev, tab } : null))
+        }
+        onClose={() => setStudy(null)}
+      />
     </div>
   );
 }

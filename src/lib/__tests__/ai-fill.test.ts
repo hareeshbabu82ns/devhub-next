@@ -146,4 +146,49 @@ describe("web search", () => {
       "a".repeat(10) + "…",
     );
   });
+
+  it("takes the article, else the main part, else the whole page", () => {
+    const outside = "<title>Site</title><div>menu</div>";
+    expect(
+      pageText(
+        `${outside}<main>a<article>b<p>c</p></article><article>d</article></main>`,
+      ),
+    ).toBe("bc");
+    expect(pageText(`${outside}<main>a<div>b</div></main><p>c</p>`)).toBe("ab");
+    expect(pageText(`${outside}<p>a</p>`)).toBe("menu\na");
+    // an article in the page's side column is not the content
+    expect(pageText("<aside><article>x</article></aside><p>a</p>")).toBe("a");
+  });
+
+  it("reads untidy HTML", () => {
+    expect(
+      pageText(
+        "<p>one<p>two &amp; three<ul><li>four<li>five</ul>six<br>seven&nbsp; eight",
+      ),
+    ).toBe("one\ntwo & three\nfour\nfive\nsix\nseven eight");
+    expect(pageText("")).toBe("");
+  });
+
+  // pages this size are allowed; each of these used to hold up the server for
+  // 9 seconds or more
+  it.each([
+    ["deeply nested tags", "<div>".repeat(300_000)],
+    ["tags closed in the wrong order", "<b><p>x</b>".repeat(130_000)],
+    ["very many paragraphs", "<p>x</p>".repeat(180_000)],
+    [
+      "very many attributes",
+      `<p ${Array.from({ length: 200_000 }, (_, i) => `a${i}`).join(" ")}>x`,
+    ],
+    ["a long run of spaces", `a${"\u00a0".repeat(700_000)}b`],
+  ])("reads a page with %s quickly", (_, html) => {
+    const started = performance.now();
+    pageText(html);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("keeps the text read before the nesting gets too deep", () => {
+    expect(
+      pageText(`<article><p>verse</p>${"<div>".repeat(5000)}deep</article>`),
+    ).toBe("verse");
+  });
 });

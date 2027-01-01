@@ -30,21 +30,25 @@ export const siteConfig = {
     email: "hareeshbabu82@gmail.com",
     tel: "4031112222",
     twitter: "https://twitter.com/hpolla",
-    github: "https://github.com/hareeshbabu82ns/hexplorer",
+    github: "https://github.com/hareeshbabu82ns/devhub-next",
     docs: "https://kbase.local.terabits.io/",
   },
   defaultUserImg: "/default-om_256.png",
-  defaultEventImg: "/kat-logo.png",
+  defaultEventImg: "/default-om_256.png",
   emailVerificationDuration: 15,
   urlQrCode: "/qrcode_app_url.png",
   mainNav: [
     {
-      title: "Home",
-      href: "/",
+      title: "Dashboard",
+      href: "/dashboard",
     },
     {
-      title: "Files",
-      href: "/files",
+      title: "Library",
+      href: "/entities",
+    },
+    {
+      title: "Dictionary",
+      href: "/dictionary",
     },
     {
       title: "Settings",

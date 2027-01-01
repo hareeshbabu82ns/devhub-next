@@ -242,9 +242,11 @@ function indicSegmentPattern(
 type Anchoring = { start: boolean; end: boolean };
 
 function anchoringFor(mode: MatchMode, wildcard: boolean): Anchoring {
-  // Wildcard patterns describe the whole word unless the mode says otherwise
-  if (wildcard && mode === "smart") return { start: true, end: true };
   switch (mode) {
+    // Only what the word index can find quickly; "contains" has to read every
+    // entry. Wildcard patterns describe the whole word.
+    case "smart":
+      return { start: true, end: wildcard };
     case "exact":
       return { start: true, end: true };
     case "prefix":
@@ -410,6 +412,15 @@ function exactValuesFor(query: string, script: InputScript): string[] {
   return [...out].filter(Boolean);
 }
 
+/** Collapses "**" and caps the length: the query becomes a regex */
+function normalizeQuery(rawQuery: string): string {
+  return rawQuery
+    .normalize("NFC")
+    .trim()
+    .replace(/\*+/g, "*")
+    .slice(0, MAX_QUERY_LENGTH);
+}
+
 /**
  * Builds the headword query for every mode except "meaning".
  * Returns null when there is nothing to search for.
@@ -418,12 +429,7 @@ export function buildHeadwordQuery(
   rawQuery: string,
   mode: MatchMode,
 ): HeadwordQuery | null {
-  // Collapse "**" and cap the length: the query becomes a regex
-  const query = rawQuery
-    .normalize("NFC")
-    .trim()
-    .replace(/\*+/g, "*")
-    .slice(0, MAX_QUERY_LENGTH);
+  const query = normalizeQuery(rawQuery);
   if (!query || /^[*?]+$/.test(query)) return null;
 
   const wildcard = hasWildcards(query);
@@ -463,6 +469,140 @@ function conditionToMatch(c: WordCondition) {
 export function headwordMatchFilter(q: HeadwordQuery): Record<string, unknown> {
   const clauses = q.conditions.map(conditionToMatch);
   return clauses.length === 1 ? clauses[0] : { $or: clauses };
+}
+
+const bothCases = (letters: string) => [
+  ...new Set([...letters].flatMap((c) => [c.toLowerCase(), c.toUpperCase()])),
+];
+
+/** Letters a word matched by `looseItransPattern(segment)` can begin with */
+export function looseItransStarts(segment: string): string[] {
+  const s = segment.toLowerCase();
+  if (/^(j~?n|gy)/.test(s)) return bothCases("jgd");
+  if (/^(x|ksh)/.test(s)) return bothCases("kx");
+  if (/^(i|ee)/.test(s)) return bothCases("ie");
+  if (/^(u|oo)/.test(s)) return bothCases("uo");
+  if (/^[vw]/.test(s)) return bothCases("vw");
+  if (/^n/.test(s)) return bothCases("nm~.");
+  return bothCases(s.slice(0, 1));
+}
+
+/** Bounds holding every string that starts with `start` */
+function startsWithRange(start: string) {
+  const chars = [...start];
+  const last = chars.pop()!;
+  const after = String.fromCodePoint(last.codePointAt(0)! + 1);
+  return { $gte: start, $lt: chars.join("") + after };
+}
+
+/** What the values matched by a condition start with, as far as is certain */
+function conditionStarts(
+  c: WordCondition,
+  lead: string,
+  script: InputScript,
+): string[] {
+  const language = c.languages.length === 1 ? c.languages[0] : "";
+  // an open segment drops its trailing virama, see indicSegmentPattern
+  const open = (text: string) => text.replace(/[\u094D\u0C4D]$/, "");
+  if (language === "SAN") {
+    const forms =
+      script === "latin"
+        ? latinToDevanagariCandidates(lead)
+        : script === "telugu"
+          ? [safeT(lead, "telugu", "devanagari")]
+          : script === "iast"
+            ? [safeT(lead.toLowerCase(), "iast", "devanagari")]
+            : [lead];
+    return forms.map(open).filter(Boolean);
+  }
+  if (language === "TEL") return [open(lead)].filter(Boolean);
+  if (language === "ITRANS") return looseItransStarts(lead);
+  if (!c.caseInsensitive) return [lead];
+  return bothCases([...lead][0]);
+}
+
+/**
+ * Filters for words that are, or start with, the query, for a search run on
+ * every keystroke. A case-insensitive regex alone reads the whole word index;
+ * here each one is held to the letters its matches can begin with, so a word
+ * that is in no dictionary is ruled out quickly too.
+ */
+export function indexedHeadwordFilters(rawQuery: string): {
+  query: HeadwordQuery;
+  exact: Record<string, unknown>;
+  prefix: Record<string, unknown>;
+} | null {
+  const query = buildHeadwordQuery(rawQuery, "prefix");
+  const lead = normalizeQuery(rawQuery).split(/[*?]/)[0];
+  if (!query || !lead) return null;
+
+  const filter = (conditions: WordCondition[]) => ({
+    $or: conditions.flatMap((c) =>
+      conditionStarts(c, lead, query.script).map((start) => ({
+        word: {
+          $elemMatch: {
+            lang: c.languages.length === 1 ? c.languages[0] : { $in: c.languages },
+            value: {
+              $regex: c.regex,
+              ...(c.caseInsensitive ? { $options: "i" } : {}),
+              ...startsWithRange(start),
+            },
+          },
+        },
+      })),
+    ),
+  });
+  return {
+    query,
+    exact: filter(query.exactConditions),
+    prefix: filter(query.conditions),
+  };
+}
+
+/**
+ * `$match` filter for a mode. Every mode that fixes how a word starts is
+ * answered from the word index; "suffix", "contains" and a leading wildcard
+ * read all the entries (`indexed` is false).
+ */
+export function headwordFilter(
+  rawQuery: string,
+  mode: MatchMode,
+): { match: Record<string, unknown>; indexed: boolean } | null {
+  const query = buildHeadwordQuery(rawQuery, mode);
+  if (!query) return null;
+  const { start, end } = anchoringFor(mode, hasWildcards(rawQuery));
+  const indexed = start ? indexedHeadwordFilters(rawQuery) : null;
+  if (!indexed) return { match: headwordMatchFilter(query), indexed: false };
+  return { match: end ? indexed.exact : indexed.prefix, indexed: true };
+}
+
+/**
+ * Shorter words an inflected one may come from, longest first. A verse has
+ * महाभागं or भगवता where a dictionary has महाभाग and भगवत्, so endings are
+ * taken off letter by letter, down to a third of the word.
+ */
+export function stemForms(rawQuery: string): string[] {
+  const query = normalizeQuery(rawQuery);
+  const script = detectInputScript(query);
+  const word =
+    script === "devanagari"
+      ? query
+      : script === "telugu"
+        ? safeT(query, "telugu", "devanagari")
+        : script === "iast"
+          ? safeT(query.toLowerCase(), "iast", "devanagari")
+          : script === "latin"
+            ? (latinToDevanagariCandidates(query)[0] ?? "")
+            : "";
+  const letters = [...word];
+  const shortest = Math.max(2, Math.ceil(letters.length / 3));
+  const forms = new Set<string>();
+  for (let n = letters.length - 1; n >= shortest; n--) {
+    const stem = letters.slice(0, n).join("");
+    if (DEVANAGARI.consonant.test(stem)) forms.add(stem + DEVANAGARI.virama);
+    forms.add(stem);
+  }
+  return [...forms];
 }
 
 function anyWord(cond: unknown) {

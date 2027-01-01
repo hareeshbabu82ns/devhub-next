@@ -34,7 +34,8 @@ export const hasArtwork = (src?: string) =>
 
 /**
  * The picture of a god, a book or a chapter, filling the box around it and
- * with nothing on top. Without a picture: the ॐ, whole, on a quiet ground.
+ * with nothing on top. Without a picture, or when its file is gone: the ॐ,
+ * whole, on a quiet ground.
  */
 export function Artwork({
   src,
@@ -50,8 +51,9 @@ export function Artwork({
   className?: string;
 }) {
   const [wide, setWide] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string>();
   const loading = eager ? "eager" : "lazy";
-  return hasArtwork(src) ? (
+  return hasArtwork(src) && src !== failedSrc ? (
     <OptimizedImage
       src={src!}
       alt={alt}
@@ -60,6 +62,7 @@ export function Artwork({
       onLoad={({ currentTarget: img }) =>
         setWide(img.naturalWidth > img.naturalHeight * 1.2)
       }
+      onError={() => setFailedSrc(src)}
       loading={loading}
       // a taller picture loses its foot, never the face
       className={cn("object-cover object-[50%_20%]", className)}

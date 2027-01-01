@@ -296,14 +296,14 @@ function AdminSettings() {
         className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 font-medium">
+          <div className="flex flex-wrap items-center gap-2 font-medium">
             <span className="truncate">{provider.name}</span>
             <Badge variant="secondary">
               {provider.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"}
             </Badge>
             {!provider.enabled && <Badge variant="outline">Off</Badge>}
             {!provider.hasKey && <Badge variant="outline">No key</Badge>}
-          </p>
+          </div>
           <p className="truncate text-sm text-muted-foreground">
             {provider.models.length} model
             {provider.models.length === 1 ? "" : "s"}: {provider.defaultModel}
