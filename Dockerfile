@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=24
+ARG NODE_VERSION=26
 ARG PNPM_VERSION=9.12.0
 
 # ---------------------------------------------------------------------------
