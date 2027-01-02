@@ -177,10 +177,12 @@ export default function VerseStudySheet({
                 variant="outline"
                 size="sm"
                 className="h-8 gap-1.5"
-                onClick={() => setPlaygroundOpen(true)}
+                asChild
               >
-                <Workflow className="size-3.5" />
-                Grammar
+                <Link href={`/entities/${verse.id}/analyze`}>
+                  <Workflow className="size-3.5" />
+                  Analyze
+                </Link>
               </Button>
               <Button variant="ghost" size="sm" className="h-8 gap-1.5 ml-auto" asChild>
                 <Link href={href}>
@@ -279,7 +281,13 @@ export default function VerseStudySheet({
                   </p>
                 )}
 
-                <div className="border-t pt-4">
+                <div className="flex flex-wrap gap-2 border-t pt-4">
+                  <Button size="sm" className="gap-1.5" asChild>
+                    <Link href={`/entities/${verse.id}/analyze`}>
+                      <Workflow className="size-4" />
+                      Open Analysis Studio
+                    </Link>
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -287,7 +295,7 @@ export default function VerseStudySheet({
                     onClick={() => setPlaygroundOpen(true)}
                   >
                     <Workflow className="size-4" />
-                    Open Sanskrit Grammar Playground
+                    Classic Lab
                   </Button>
                 </div>
               </div>

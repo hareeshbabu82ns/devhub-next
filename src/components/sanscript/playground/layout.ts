@@ -36,6 +36,8 @@ export type ResultKind = keyof typeof RESULT_WIDTH;
 const TOOL_SIZE: Size = { width: 300, height: 240 };
 /** Has more options than the other tools */
 const PARSER_SIZE: Size = { width: 300, height: 350 };
+/** Without the "both scripts" row of the others, with a model instead */
+const AI_SIZE: Size = { width: 300, height: 190 };
 /** Header, three lines of text and padding; it grows with its content */
 const TEXT_INPUT_SIZE: Size = { width: 260, height: 136 };
 
@@ -49,6 +51,7 @@ export function estimateNodeSize(node: Node): Size {
   if (node.type === "textInput") return TEXT_INPUT_SIZE;
   if (node.type === "note") return NOTE_SIZE;
   if (node.type === "sentenceParse") return PARSER_SIZE;
+  if (node.type === "ai") return AI_SIZE;
   if (node.type !== "sansPlay") return TOOL_SIZE;
 
   const data = node.data as {

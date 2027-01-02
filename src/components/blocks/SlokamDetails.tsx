@@ -154,8 +154,13 @@ const SlokamDetails = ({
               <DropdownMenuItem onClick={() => setTool("ask")}>
                 <Sparkles /> Ask AI about this verse
               </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href={`/entities/${slokamId}/analyze`}>
+                  <Workflow /> Analyze slokam (Studio)
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTool("playground")}>
-                <Workflow /> Open in the playground
+                <Workflow /> Classic playground lab
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTool("fill")}>
                 <WandSparkles /> Fill with AI…

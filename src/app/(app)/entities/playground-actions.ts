@@ -73,10 +73,11 @@ export async function listEntityPlaygrounds(
 ): Promise<Response<EntityPlaygroundInfo[]>> {
   try {
     const session = await auth();
-    if (!session?.user?.id) return { status: "error", error: "Unauthorized" };
+    const userId = session?.user?.id;
+    if (!userId) return { status: "error", error: "Unauthorized" };
 
     const rows = await db.entityPlayground.findMany({
-      where: { entityId },
+      where: { entityId, userId },
       orderBy: { updatedAt: "desc" },
       select: { id: true, entityId: true, title: true, updatedAt: true },
     });
@@ -92,10 +93,11 @@ export async function readEntityPlayground(
 ): Promise<Response<EntityPlaygroundGraph>> {
   try {
     const session = await auth();
-    if (!session?.user?.id) return { status: "error", error: "Unauthorized" };
+    const userId = session?.user?.id;
+    if (!userId) return { status: "error", error: "Unauthorized" };
 
     const row = await db.entityPlayground.findUnique({ where: { id } });
-    if (!row) return { status: "error", error: "Not found" };
+    if (!row || row.userId !== userId) return { status: "error", error: "Not found" };
     return {
       status: "success",
       data: {
@@ -139,9 +141,9 @@ export async function saveEntityPlayground(input: {
     if (id) {
       const existing = await db.entityPlayground.findUnique({
         where: { id },
-        select: { entityId: true },
+        select: { entityId: true, userId: true },
       });
-      if (!existing || existing.entityId !== entityId) {
+      if (!existing || existing.entityId !== entityId || existing.userId !== userId) {
         return { status: "error", error: "Not found" };
       }
       const updated = await db.entityPlayground.update({
@@ -171,13 +173,14 @@ export async function deleteEntityPlayground(
 ): Promise<Response<{ id: string }>> {
   try {
     const session = await auth();
-    if (!session?.user?.id) return { status: "error", error: "Unauthorized" };
+    const userId = session?.user?.id;
+    if (!userId) return { status: "error", error: "Unauthorized" };
 
     const existing = await db.entityPlayground.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, userId: true },
     });
-    if (!existing) return { status: "error", error: "Not found" };
+    if (!existing || existing.userId !== userId) return { status: "error", error: "Not found" };
     await db.entityPlayground.delete({ where: { id } });
     return { status: "success", data: { id } };
   } catch (error) {

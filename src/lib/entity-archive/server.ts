@@ -148,13 +148,21 @@ export async function exportEntityArchive(
   report({ stage: "notes", done: 0, total: noteBatches.length });
   for (const [batchIndex, ids] of noteBatches.entries()) {
     checkCancelled();
-    const [annotations, playgrounds] = await Promise.all([
+    const [annotations, playgrounds, analysisBranches] = await Promise.all([
       db.entityAnnotation.findMany({
         where: { entityId: { in: ids } },
         orderBy: [{ kind: "asc" }, { order: "asc" }, { createdAt: "asc" }],
       }),
       db.entityPlayground.findMany({
         where: { entityId: { in: ids } },
+        orderBy: { createdAt: "asc" },
+      }),
+      db.slokamAnalysisBranch.findMany({
+        where: {
+          entityId: { in: ids },
+          ...(user.isAdmin ? {} : { userId: user.id }),
+        },
+        include: { versions: { orderBy: { versionNumber: "asc" } } },
         orderBy: { createdAt: "asc" },
       }),
     ]);
@@ -180,6 +188,41 @@ export async function exportEntityArchive(
         userId: p.userId,
         createdAt: p.createdAt.toISOString(),
         updatedAt: p.updatedAt.toISOString(),
+      });
+    }
+    for (const b of analysisBranches) {
+      const target = entities.get(b.entityId);
+      if (!target) continue;
+      if (!target.analysisBranches) target.analysisBranches = [];
+      target.analysisBranches.push({
+        id: b.id,
+        slug: b.slug,
+        title: b.title,
+        description: b.description ?? "",
+        status: b.status,
+        parentBranchId: b.parentBranchId,
+        parentBranchTitle: b.parentBranchTitle,
+        forkedFromVersionId: b.forkedFromVersionId,
+        forkedFromVersionNo: b.forkedFromVersionNo,
+        draftDoc: b.draftDoc,
+        revision: b.revision,
+        headVersionNumber: b.headVersionNumber,
+        activeSplitPreview: b.activeSplitPreview ?? "",
+        meaningPreview: b.meaningPreview ?? "",
+        wordCount: b.wordCount,
+        unresolvedCount: b.unresolvedCount,
+        userId: b.userId,
+        createdAt: b.createdAt.toISOString(),
+        updatedAt: b.updatedAt.toISOString(),
+        versions: b.versions.map((v) => ({
+          id: v.id,
+          versionNumber: v.versionNumber,
+          label: v.label ?? "",
+          summary: v.summary,
+          reason: v.reason,
+          snapshot: v.snapshot,
+          createdAt: v.createdAt.toISOString(),
+        })),
       });
     }
     report({ stage: "notes", done: batchIndex + 1, total: noteBatches.length });
@@ -288,6 +331,8 @@ const toJson = (value: unknown): Prisma.InputJsonValue =>
 
 async function removeImported(entityIds: string[]) {
   for (const ids of chunks(entityIds, READ_BATCH)) {
+    await db.slokamAnalysisVersion.deleteMany({ where: { entityId: { in: ids } } });
+    await db.slokamAnalysisBranch.deleteMany({ where: { entityId: { in: ids } } });
     await db.entityPlayground.deleteMany({ where: { entityId: { in: ids } } });
     await db.entityAnnotation.deleteMany({ where: { entityId: { in: ids } } });
     await db.entity.deleteMany({ where: { id: { in: ids } } });
@@ -379,6 +424,22 @@ export async function importEntityArchive(input: {
           ...p,
           nodes: toJson(p.nodes),
           edges: toJson(p.edges),
+        })),
+      });
+    }
+    for (const batch of chunks(plan.analysisBranches, WRITE_BATCH)) {
+      await db.slokamAnalysisBranch.createMany({
+        data: batch.map((b) => ({
+          ...b,
+          draftDoc: toJson(b.draftDoc),
+        })),
+      });
+    }
+    for (const batch of chunks(plan.analysisVersions, WRITE_BATCH)) {
+      await db.slokamAnalysisVersion.createMany({
+        data: batch.map((v) => ({
+          ...v,
+          snapshot: toJson(v.snapshot),
         })),
       });
     }

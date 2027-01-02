@@ -21,6 +21,25 @@ export const TEMPLATES: PlayTemplate[] = [
     tools: [{ key: "splitter" }, { key: "parser" }, { key: "meter" }],
   },
   {
+    key: "understand",
+    title: "Understand a verse",
+    description: "Translation and word by word with AI, and the metre",
+    sample:
+      "धर्मक्षेत्रे कुरुक्षेत्रे समवेता युयुत्सवः । मामकाः पाण्डवाश्चैव किमकुर्वत सञ्जय",
+    tools: [
+      { key: "ai" },
+      { key: "ai", data: { task: "words" } },
+      { key: "meter" },
+    ],
+  },
+  {
+    key: "meanings",
+    title: "Meaning of every word",
+    description: "Look up all words of a split at once",
+    sample: "तत्परः ज्ञानम् लभते",
+    tools: [{ key: "wordMeanings" }],
+  },
+  {
     key: "word",
     title: "Study a word",
     description: "Grammar and dictionary entries of one word",

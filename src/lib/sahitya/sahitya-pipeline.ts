@@ -637,6 +637,8 @@ export async function finishBuild(
     for (const part of chunks(ids, 500)) {
       await db.entityAnnotation.deleteMany({ where: { entityId: { in: part } } });
       await db.entityPlayground.deleteMany({ where: { entityId: { in: part } } });
+      await db.slokamAnalysisVersion.deleteMany({ where: { entityId: { in: part } } });
+      await db.slokamAnalysisBranch.deleteMany({ where: { entityId: { in: part } } });
       removedEntities += (await db.entity.deleteMany({ where: { id: { in: part } } })).count;
     }
     await db.sahityaRawRecord.deleteMany({ where: { work, removed: true } });
@@ -759,6 +761,8 @@ export async function deleteEntityTree(rootId: string): Promise<number> {
   for (const part of chunks(ids, 500)) {
     await db.entityAnnotation.deleteMany({ where: { entityId: { in: part } } });
     await db.entityPlayground.deleteMany({ where: { entityId: { in: part } } });
+    await db.slokamAnalysisVersion.deleteMany({ where: { entityId: { in: part } } });
+    await db.slokamAnalysisBranch.deleteMany({ where: { entityId: { in: part } } });
     deleted += (await db.entity.deleteMany({ where: { id: { in: part } } })).count;
   }
   for (const pid of root.parents) {

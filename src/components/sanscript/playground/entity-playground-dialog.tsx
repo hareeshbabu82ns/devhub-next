@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { GraphData } from "./results";
-import SanscriptPlayGraph from "./sans-play-graph";
+import SanscriptPlayGraph, { type OnUseSplit } from "./sans-play-graph";
 import { createSansPlayStore, SansPlayStoreContext } from "./sans-play-store";
 
 const NEW = "new";
@@ -57,12 +57,14 @@ export default function EntityPlaygroundDialog({
   onOpenChange,
   entityId,
   text,
+  onUseSplit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entityId: string;
   /** Text of the entity, in the script the reader is using */
   text: string;
+  onUseSplit?: OnUseSplit;
 }) {
   // its own canvas: nothing here touches the Sanskrit utils page
   const [store] = useState(createSansPlayStore);
@@ -322,7 +324,11 @@ export default function EntityPlaygroundDialog({
           )}
         </div>
         <SansPlayStoreContext.Provider value={store}>
-          <SanscriptPlayGraph key={graphKey} className="min-h-0 flex-1" />
+          <SanscriptPlayGraph
+            key={graphKey}
+            className="min-h-0 flex-1"
+            onUseSplit={onUseSplit}
+          />
         </SansPlayStoreContext.Provider>
       </DialogContent>
     </Dialog>

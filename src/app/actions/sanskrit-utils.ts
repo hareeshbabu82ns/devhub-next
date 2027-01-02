@@ -16,9 +16,7 @@ import {
   TransliterationScheme,
 } from "@/types/sanscript";
 import { z } from "zod";
-
-// Environment variable for the GraphQL endpoint
-const SANSCRIPT_UTILS_URL = process.env.SANSCRIPT_UTILS_URL;
+import { fetchSanskritGraphQL } from "@/lib/slokam-analysis/sanskrit-client";
 
 /**
  * Function to make GraphQL requests to the Sanskrit utils API
@@ -26,38 +24,10 @@ const SANSCRIPT_UTILS_URL = process.env.SANSCRIPT_UTILS_URL;
 async function fetchGraphQL<T>(
   query: string,
   variables: Record<string, any> = {},
+  timeoutMs = 15_000,
 ): Promise<T> {
-  if (!SANSCRIPT_UTILS_URL) {
-    throw new Error("SANSCRIPT_UTILS_URL environment variable is not defined");
-  }
-
   try {
-    const response = await fetch(SANSCRIPT_UTILS_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        query,
-        variables,
-      }),
-      // Ensure server-side fetch respects the next.js cache behavior
-      next: { revalidate: 3600 }, // Cache for 1 hour
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! Status: ${response.status}`);
-    }
-
-    const result = await response.json();
-
-    if (result.errors) {
-      throw new Error(
-        `GraphQL error: ${result.errors.map((e: any) => e.message).join(", ")}`,
-      );
-    }
-
-    return result.data;
+    return await fetchSanskritGraphQL<T>(query, variables, { timeoutMs });
   } catch (error) {
     console.error("Error fetching from Sanskrit Utils API:", error);
     throw new Error(
@@ -73,9 +43,10 @@ async function runQuery<T>(
   operation: string,
   query: string,
   variables: Record<string, any>,
+  timeoutMs?: number,
 ): Promise<T> {
   try {
-    return await fetchGraphQL<T>(query, variables);
+    return await fetchGraphQL<T>(query, variables, timeoutMs);
   } catch (error) {
     console.error(`Error in ${operation}:`, error);
     throw new Error(
@@ -461,6 +432,7 @@ export async function sentenceParse(
     "parse sentence",
     query,
     variables,
+    25_000,
   );
   return data.parse.map(({ analysisSplitDot, ...result }) => ({
     ...result,

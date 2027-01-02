@@ -6,12 +6,14 @@ import {
   importGraph,
   linksFromResults,
   paletteScore,
+  readingOrder,
   relink,
   runLevels,
+  splitOf,
   subgraph,
   textPatch,
 } from "../graph-tools";
-import { buildItemResults } from "../results";
+import { buildItemResults, buildSplitResults } from "../results";
 
 // the package is ESM only, which Jest cannot load here
 jest.mock("nanoid/non-secure", () => {
@@ -47,6 +49,60 @@ const graph = {
     edge("word", "dictionary"),
   ],
 };
+
+describe("readingOrder", () => {
+  const at = (id: string, x: number, y: number, data = {}) => ({
+    ...node(id, "sansPlay", { label: id, ...data }),
+    position: { x, y },
+  });
+
+  it("follows the numbers of one tool's results", () => {
+    const nodes = [
+      at("b", 0, 0, { ownerId: "t", index: 2 }),
+      at("a", 0, 50, { ownerId: "t", index: 1 }),
+    ];
+    expect(readingOrder(nodes).map((n) => n.id)).toEqual(["a", "b"]);
+  });
+
+  it("goes from top to bottom when the numbers say nothing", () => {
+    const nodes = [
+      at("low", 0, 90, { ownerId: "t", index: 1 }),
+      at("right", 40, 10, { ownerId: "u", index: 1 }),
+      at("left", 0, 10),
+    ];
+    expect(readingOrder(nodes).map((n) => n.id)).toEqual(["left", "right", "low"]);
+  });
+});
+
+describe("splitOf", () => {
+  const owner = node("splitter", "sandhiSplit");
+  const withOwner = (splits: string[][]) => {
+    const results = buildSplitResults("splitter", splits);
+    return { nodes: [owner, ...results.nodes], edges: results.edges };
+  };
+  const idOf = (g: { nodes: Node[] }, label: string) =>
+    g.nodes.find((n) => n.data.label === label)!.id;
+
+  it("gives all words of the split a word stands in", () => {
+    const two = withOwner([["ca", "api"], ["cāpi"]]);
+    expect(splitOf(idOf(two, "api"), two)).toEqual(["ca", "api"]);
+    expect(splitOf(idOf(two, "Split 1"), two)).toEqual(["ca", "api"]);
+    const one = withOwner([["ca", "api"]]);
+    expect(splitOf(idOf(one, "ca"), one)).toEqual(["ca", "api"]);
+  });
+
+  it("knows that other results are no splits", () => {
+    expect(splitOf("word", graph)).toEqual(["rāmaḥ"]);
+    expect(splitOf("text", graph)).toBeNull();
+    const entry = buildItemResults("dictionary", [{ label: "rāma" }]);
+    expect(
+      splitOf(entry.nodes[0].id, {
+        nodes: [...graph.nodes, ...entry.nodes],
+        edges: entry.edges,
+      }),
+    ).toBeNull();
+  });
+});
 
 describe("runLevels", () => {
   it("runs what feeds a tool before the tool", () => {

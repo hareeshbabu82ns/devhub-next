@@ -116,6 +116,73 @@ describe("entity archive round trip", () => {
     expect(v1.parents).toHaveLength(2);
   });
 
+  it("round-trips analysis branches and versions while remapping fork lineage IDs", () => {
+    const source = library();
+    source.get("v1")!.analysisBranches = [
+      {
+        id: "b-main",
+        slug: "main",
+        title: "Main",
+        description: "",
+        status: "exploring",
+        parentBranchId: null,
+        parentBranchTitle: null,
+        forkedFromVersionId: null,
+        forkedFromVersionNo: null,
+        draftDoc: { schemaVersion: 1 },
+        revision: 2,
+        headVersionNumber: 1,
+        activeSplitPreview: "a b",
+        meaningPreview: "m",
+        wordCount: 2,
+        unresolvedCount: 0,
+        userId: "u1",
+        versions: [
+          {
+            id: "ver-1",
+            versionNumber: 1,
+            label: "v1",
+            summary: "Initial",
+            reason: "manual",
+            snapshot: { schemaVersion: 1 },
+          },
+        ],
+      },
+      {
+        id: "b-fork",
+        slug: "fork-1",
+        title: "Alt",
+        description: "",
+        status: "exploring",
+        parentBranchId: "b-main",
+        parentBranchTitle: "Main",
+        forkedFromVersionId: "ver-1",
+        forkedFromVersionNo: 1,
+        draftDoc: { schemaVersion: 1 },
+        revision: 1,
+        headVersionNumber: 1,
+        activeSplitPreview: "a c",
+        meaningPreview: "m2",
+        wordCount: 2,
+        unresolvedCount: 0,
+        userId: "u1",
+        versions: [],
+      },
+    ];
+    const built = buildArchive("book", source);
+    expect(built.structure.stats.totalAnalysisBranches).toBe(2);
+    expect(built.structure.stats.totalAnalysisVersions).toBe(1);
+
+    const parsed = parseArchive(filesOf(built));
+    const plan = planImport(parsed, { newId: counter(), importerId: "me" });
+    expect(plan.analysisBranches).toHaveLength(2);
+    expect(plan.analysisVersions).toHaveLength(1);
+    const [mainB, forkB] = plan.analysisBranches;
+    expect(mainB.id).not.toBe("b-main");
+    expect(forkB.parentBranchId).toBe(mainB.id);
+    expect(forkB.forkedFromVersionId).toBe(plan.analysisVersions[0].id);
+  });
+
   it("survives cycles and dangling children on export", () => {
     const source = library();
     source.get("v3")!.childrenIds.push("book", "gone");

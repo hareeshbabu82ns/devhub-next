@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { BaseNode } from "@/components/graph/BaseNode";
+import { textFont } from "@/lib/slokam-analysis/source";
 import { cn } from "@/lib/utils";
 import { RESULT_WIDTH } from "./layout";
 import type { SansPlayData } from "./results";
@@ -56,17 +57,32 @@ function SansPlayNode({ data, selected }: NodeProps<Node<SansPlayData>>) {
                 {data.index}
               </span>
             )}
-            <span className="min-w-0 flex-1 break-words text-base font-medium leading-snug">
+            <span
+              className={cn(
+                "min-w-0 flex-1 break-words text-base font-medium leading-snug",
+                textFont(data.label),
+              )}
+            >
               {data.label}
             </span>
           </div>
           {(data.root || data.subTitle) && (
-            <div className="truncate text-xs text-muted-foreground">
+            <div
+              className={cn(
+                "truncate text-xs text-muted-foreground",
+                textFont(data.root ?? data.subTitle ?? ""),
+              )}
+            >
               {data.root ? `√ ${data.root}` : data.subTitle}
             </div>
           )}
           {data.description && (
-            <p className="line-clamp-3 text-xs leading-4 text-muted-foreground">
+            <p
+              className={cn(
+                "line-clamp-3 text-xs leading-4 text-muted-foreground",
+                textFont(data.description),
+              )}
+            >
               {plainText(data.description)}
             </p>
           )}

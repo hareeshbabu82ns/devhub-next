@@ -53,6 +53,39 @@ export interface ArchivePlayground {
   updatedAt?: string;
 }
 
+export interface ArchiveAnalysisVersion {
+  id: string;
+  versionNumber: number;
+  label: string;
+  summary: string;
+  reason: string;
+  snapshot: unknown;
+  createdAt?: string;
+}
+
+export interface ArchiveAnalysisBranch {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  status: string;
+  parentBranchId: string | null;
+  parentBranchTitle: string | null;
+  forkedFromVersionId: string | null;
+  forkedFromVersionNo: number | null;
+  draftDoc: unknown;
+  revision: number;
+  headVersionNumber: number;
+  activeSplitPreview: string;
+  meaningPreview: string;
+  wordCount: number;
+  unresolvedCount: number;
+  userId: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  versions: ArchiveAnalysisVersion[];
+}
+
 export interface ArchiveEntity {
   /** id in the database the archive was written from */
   id: string;
@@ -71,6 +104,7 @@ export interface ArchiveEntity {
   childrenIds: string[];
   annotations: ArchiveAnnotation[];
   playgrounds: ArchivePlayground[];
+  analysisBranches?: ArchiveAnalysisBranch[];
 }
 
 export interface HierarchyStructure {
@@ -86,6 +120,8 @@ export interface StructureInfo {
     totalEntities: number;
     totalAnnotations?: number;
     totalPlaygrounds?: number;
+    totalAnalysisBranches?: number;
+    totalAnalysisVersions?: number;
     maxDepth: number;
     entityCounts: Record<string, number>;
     createdAt: string;
@@ -158,6 +194,9 @@ function toFileRecord(entity: ArchiveEntity): Record<string, unknown> {
     updatedAt: entity.updatedAt,
     annotations: entity.annotations,
     playgrounds: entity.playgrounds,
+    ...(entity.analysisBranches?.length
+      ? { analysisBranches: entity.analysisBranches }
+      : {}),
     childrenIds: entity.childrenIds,
   };
 }
@@ -182,6 +221,8 @@ export function buildArchive(
   const entityCounts: Record<string, number> = {};
   let totalAnnotations = 0;
   let totalPlaygrounds = 0;
+  let totalAnalysisBranches = 0;
+  let totalAnalysisVersions = 0;
   let maxDepth = 0;
   let dangling = 0;
 
@@ -190,6 +231,9 @@ export function buildArchive(
     entityCounts[entity.type] = (entityCounts[entity.type] || 0) + 1;
     totalAnnotations += entity.annotations.length;
     totalPlaygrounds += entity.playgrounds.length;
+    const branches = entity.analysisBranches ?? [];
+    totalAnalysisBranches += branches.length;
+    totalAnalysisVersions += branches.reduce((n, b) => n + b.versions.length, 0);
   };
 
   const presentChildren = (entity: ArchiveEntity) => {
@@ -296,6 +340,9 @@ export function buildArchive(
       totalEntities: written.size,
       totalAnnotations,
       totalPlaygrounds,
+      ...(totalAnalysisBranches > 0
+        ? { totalAnalysisBranches, totalAnalysisVersions }
+        : {}),
       maxDepth,
       entityCounts,
       createdAt: now.toISOString(),
@@ -344,6 +391,7 @@ const KNOWN_ENTITY_KEYS = new Set([
   "updatedAt",
   "annotations",
   "playgrounds",
+  "analysisBranches",
   "children",
   "childrenIds",
   // relations and view-model fields older exports may contain; the links are
@@ -505,6 +553,62 @@ function normalizePlaygrounds(
   return out;
 }
 
+function normalizeAnalysisBranches(
+  raw: unknown,
+  note: (issue: string) => void,
+): ArchiveAnalysisBranch[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ArchiveAnalysisBranch[] = [];
+  for (const item of raw) {
+    if (!isObject(item) || !isObject(item.draftDoc)) {
+      note("analysis branches without a draft document were skipped");
+      continue;
+    }
+    const versionsRaw = Array.isArray(item.versions) ? item.versions : [];
+    const versions: ArchiveAnalysisVersion[] = [];
+    for (const v of versionsRaw) {
+      if (!isObject(v) || !isObject(v.snapshot)) continue;
+      versions.push({
+        id: asId(v.id) ?? "",
+        versionNumber: asOrder(v.versionNumber, versions.length + 1),
+        label: asString(v.label),
+        summary: asString(v.summary),
+        reason: asString(v.reason) || "manual",
+        snapshot: v.snapshot,
+        createdAt: asDate(v.createdAt),
+      });
+    }
+    out.push({
+      id: asId(item.id) ?? "",
+      slug: asString(item.slug) || `import-${out.length}`,
+      title: asString(item.title) || "Untitled",
+      description: asString(item.description),
+      status: asString(item.status) || "exploring",
+      parentBranchId: asId(item.parentBranchId),
+      parentBranchTitle: item.parentBranchTitle
+        ? asString(item.parentBranchTitle)
+        : null,
+      forkedFromVersionId: asId(item.forkedFromVersionId),
+      forkedFromVersionNo:
+        typeof item.forkedFromVersionNo === "number"
+          ? Math.trunc(item.forkedFromVersionNo)
+          : null,
+      draftDoc: item.draftDoc,
+      revision: Math.max(1, asOrder(item.revision, 1)),
+      headVersionNumber: asOrder(item.headVersionNumber, versions.length),
+      activeSplitPreview: asString(item.activeSplitPreview),
+      meaningPreview: asString(item.meaningPreview),
+      wordCount: asOrder(item.wordCount, 0),
+      unresolvedCount: asOrder(item.unresolvedCount, 0),
+      userId: asId(item.userId),
+      createdAt: asDate(item.createdAt),
+      updatedAt: asDate(item.updatedAt),
+      versions,
+    });
+  }
+  return out;
+}
+
 /** Collects repeated issues as "<issue> (<n> entities)". */
 class IssueLog {
   private counts = new Map<string, number>();
@@ -568,6 +672,14 @@ function normalizeEntity(
     childrenIds,
     annotations: normalizeAnnotations(raw.annotations, log.note),
     playgrounds: normalizePlaygrounds(raw.playgrounds, log.note),
+    ...(Array.isArray(raw.analysisBranches)
+      ? {
+          analysisBranches: normalizeAnalysisBranches(
+            raw.analysisBranches,
+            log.note,
+          ),
+        }
+      : {}),
   };
 }
 
@@ -774,6 +886,21 @@ export function parseArchive(
       stats.totalPlaygrounds,
       reachable.reduce((n, e) => n + e.playgrounds.length, 0),
     );
+    expect(
+      "analysis branches",
+      stats.totalAnalysisBranches,
+      reachable.reduce((n, e) => n + (e.analysisBranches?.length ?? 0), 0),
+    );
+    expect(
+      "analysis versions",
+      stats.totalAnalysisVersions,
+      reachable.reduce(
+        (n, e) =>
+          n +
+          (e.analysisBranches ?? []).reduce((m, b) => m + b.versions.length, 0),
+        0,
+      ),
+    );
   }
 
   warnings.push(...log.list());
@@ -823,11 +950,49 @@ export interface PlannedPlayground {
   updatedAt?: Date;
 }
 
+export interface PlannedAnalysisBranch {
+  id: string;
+  entityId: string;
+  userId: string;
+  slug: string;
+  title: string;
+  description: string;
+  status: string;
+  parentBranchId: string | null;
+  parentBranchTitle: string | null;
+  forkedFromVersionId: string | null;
+  forkedFromVersionNo: number | null;
+  draftDoc: unknown;
+  revision: number;
+  headVersionNumber: number;
+  activeSplitPreview: string;
+  meaningPreview: string;
+  wordCount: number;
+  unresolvedCount: number;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface PlannedAnalysisVersion {
+  id: string;
+  branchId: string;
+  entityId: string;
+  userId: string;
+  versionNumber: number;
+  label: string;
+  summary: string;
+  reason: string;
+  snapshot: unknown;
+  createdAt?: Date;
+}
+
 export interface ImportPlan {
   rootId: string;
   entities: PlannedEntity[];
   annotations: PlannedAnnotation[];
   playgrounds: PlannedPlayground[];
+  analysisBranches: PlannedAnalysisBranch[];
+  analysisVersions: PlannedAnalysisVersion[];
   warnings: string[];
 }
 
@@ -839,6 +1004,7 @@ export function archiveUserIds(archive: ParsedArchive): string[] {
   for (const entity of archive.entities) {
     for (const a of entity.annotations) if (a.userId) ids.add(a.userId);
     for (const p of entity.playgrounds) if (p.userId) ids.add(p.userId);
+    for (const b of entity.analysisBranches ?? []) if (b.userId) ids.add(b.userId);
   }
   return [...ids];
 }
@@ -888,6 +1054,20 @@ export function planImport(
   const entities: PlannedEntity[] = [];
   const annotations: PlannedAnnotation[] = [];
   const playgrounds: PlannedPlayground[] = [];
+  const analysisBranches: PlannedAnalysisBranch[] = [];
+  const analysisVersions: PlannedAnalysisVersion[] = [];
+  const branchIdMap = new Map<string, string>();
+  const versionIdMap = new Map<string, string>();
+
+  // Pre-assign fresh IDs so parentBranchId / forkedFromVersionId remap cleanly
+  for (const entity of archive.entities) {
+    for (const b of entity.analysisBranches ?? []) {
+      if (b.id) branchIdMap.set(b.id, options.newId());
+      for (const v of b.versions) {
+        if (v.id) versionIdMap.set(v.id, options.newId());
+      }
+    }
+  }
 
   for (const entity of archive.entities) {
     const id = idMap.get(entity.id)!;
@@ -939,6 +1119,56 @@ export function planImport(
         updatedAt: toDate(p.updatedAt),
       });
     }
+    const usedSlugs = new Set<string>();
+    for (const b of entity.analysisBranches ?? []) {
+      const branchId = (b.id && branchIdMap.get(b.id)) || options.newId();
+      const userId = author(b.userId);
+      let slug = b.slug;
+      if (usedSlugs.has(`${userId}:${slug}`)) {
+        slug = `${slug}-${branchId.slice(-6)}`;
+      }
+      usedSlugs.add(`${userId}:${slug}`);
+      analysisBranches.push({
+        id: branchId,
+        entityId: id,
+        userId,
+        slug,
+        title: b.title,
+        description: b.description,
+        status: b.status,
+        parentBranchId: b.parentBranchId
+          ? (branchIdMap.get(b.parentBranchId) ?? null)
+          : null,
+        parentBranchTitle: b.parentBranchTitle,
+        forkedFromVersionId: b.forkedFromVersionId
+          ? (versionIdMap.get(b.forkedFromVersionId) ?? null)
+          : null,
+        forkedFromVersionNo: b.forkedFromVersionNo,
+        draftDoc: b.draftDoc,
+        revision: b.revision,
+        headVersionNumber: b.headVersionNumber,
+        activeSplitPreview: b.activeSplitPreview,
+        meaningPreview: b.meaningPreview,
+        wordCount: b.wordCount,
+        unresolvedCount: b.unresolvedCount,
+        createdAt: toDate(b.createdAt),
+        updatedAt: toDate(b.updatedAt),
+      });
+      for (const v of b.versions) {
+        analysisVersions.push({
+          id: (v.id && versionIdMap.get(v.id)) || options.newId(),
+          branchId,
+          entityId: id,
+          userId,
+          versionNumber: v.versionNumber,
+          label: v.label,
+          summary: v.summary,
+          reason: v.reason,
+          snapshot: v.snapshot,
+          createdAt: toDate(v.createdAt),
+        });
+      }
+    }
   }
 
   if (reassigned > 0) {
@@ -952,6 +1182,8 @@ export function planImport(
     entities,
     annotations,
     playgrounds,
+    analysisBranches,
+    analysisVersions,
     warnings,
   };
 }

@@ -13,6 +13,55 @@ export const ownerOf = (node: Node) =>
 const PASSIVE_TYPES = ["sansPlay", "textInput", "note"];
 export const isTool = (node: Node) => !PASSIVE_TYPES.includes(node.type ?? "");
 
+/** What a node feeds to a tool connected to it */
+export const textOf = (node: Node) => {
+  const data = node.data as Partial<SansPlayData>;
+  return data.text ?? data.label ?? "";
+};
+
+/**
+ * Nodes in the order their texts are read: results of one tool by their
+ * number, everything else from top to bottom.
+ */
+export function readingOrder(nodes: Node[]): Node[] {
+  const numberOf = (node: Node) => (node.data as Partial<SansPlayData>).index;
+  const numbers = new Set(nodes.map(numberOf));
+  const numbered =
+    new Set(nodes.map(ownerOf)).size === 1 &&
+    !numbers.has(undefined) &&
+    numbers.size === nodes.length;
+  return [...nodes].sort((a, b) =>
+    numbered
+      ? numberOf(a)! - numberOf(b)!
+      : a.position.y - b.position.y || a.position.x - b.position.x,
+  );
+}
+
+/** Tools whose results are the words of a text, one after the other */
+const SPLITTING_TYPES = ["sandhiSplit", "segmenter"];
+
+/** All words of the split a result belongs to; null when it is not of a split */
+export function splitOf(id: string, { nodes, edges }: GraphData): string[] | null {
+  const node = nodes.find((n) => n.id === id);
+  const owner = node && nodes.find((n) => n.id === ownerOf(node));
+  if (!node || !owner) return null;
+  const { kind } = node.data as SansPlayData;
+  if (kind === "group") {
+    return ["sandhiSplit", "segmenter", "sentenceParse"].includes(owner.type ?? "")
+      ? textOf(node).split(/\s+/).filter(Boolean)
+      : null;
+  }
+  if (!SPLITTING_TYPES.includes(owner.type ?? "")) return null;
+  const parent = edges.find((edge) => edge.target === id)?.source;
+  const siblings = new Set(
+    edges.filter((edge) => edge.source === parent).map((edge) => edge.target),
+  );
+  const words = nodes.filter(
+    (n) => siblings.has(n.id) && ownerOf(n) === owner.id,
+  );
+  return readingOrder(words).map(textOf);
+}
+
 /* ---------- scripts ---------- */
 
 /** Code of the script in the app's language lists */

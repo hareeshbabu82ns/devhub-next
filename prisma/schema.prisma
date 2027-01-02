@@ -137,8 +137,9 @@ model Entity {
   // rootEntityId String   @db.ObjectId
   // allChildren  Entity[] @relation("RootEntityRels")
 
-  annotations EntityAnnotation[]
-  playgrounds EntityPlayground[]
+  annotations      EntityAnnotation[]
+  playgrounds      EntityPlayground[]
+  analysisBranches SlokamAnalysisBranch[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -208,6 +209,70 @@ model EntityPlayground {
 
   @@index([entityId, updatedAt(sort: Desc)])
   @@map("EntityPlaygrounds")
+}
+
+// A forkable branch of Ślokam Analysis Studio work for one entity and user.
+// Each branch keeps its latest working draft plus immutable version snapshots
+// in SlokamAnalysisVersions so history never bloats a single document.
+model SlokamAnalysisBranch {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  entityId  String @db.ObjectId
+  entity    Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  userId    String @db.ObjectId
+  // "main" on the initial branch; random nanoid on forks. Non-null unique key
+  // prevents two tabs from creating duplicate Main branches on first open.
+  slug      String
+  title     String
+  description String? @default("")
+  // "exploring" | "finalized" | "archived"
+  status    String @default("exploring")
+
+  // Lineage (preserves parent title even if parent is archived or removed)
+  parentBranchId      String? @db.ObjectId
+  parentBranchTitle   String?
+  forkedFromVersionId String? @db.ObjectId
+  forkedFromVersionNo Int?
+
+  // Latest working draft (SlokamAnalysisDoc JSON) + monotonic revision for
+  // atomic optimistic concurrency via conditional updateMany.
+  draftDoc          Json    @db.Json
+  revision          Int     @default(1)
+  headVersionNumber Int     @default(0)
+
+  // Denormalised summaries for the branch tree and list
+  activeSplitPreview String? @default("")
+  meaningPreview     String? @default("")
+  wordCount          Int     @default(0)
+  unresolvedCount    Int     @default(0)
+
+  versions  SlokamAnalysisVersion[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([entityId, userId, slug])
+  @@index([entityId, userId, updatedAt(sort: Desc)])
+  @@index([parentBranchId])
+  @@map("SlokamAnalysisBranches")
+}
+
+// An immutable checkpoint inside a SlokamAnalysisBranch.
+model SlokamAnalysisVersion {
+  id            String               @id @default(auto()) @map("_id") @db.ObjectId
+  branchId      String               @db.ObjectId
+  branch        SlokamAnalysisBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  entityId      String               @db.ObjectId
+  userId        String               @db.ObjectId
+  versionNumber Int
+  label         String?              @default("")
+  summary       String               @default("")
+  // "manual" | "auto-before-reanalyze" | "auto-before-apply" | "fork-base"
+  reason        String               @default("manual")
+  snapshot      Json                 @db.Json
+  createdAt     DateTime             @default(now())
+
+  @@unique([branchId, versionNumber])
+  @@index([entityId, createdAt(sort: Desc)])
+  @@map("SlokamAnalysisVersions")
 }
 
 type TypeEntityType {

@@ -11,6 +11,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useStoreApi,
   type Node,
   type OnConnectEnd,
 } from "@xyflow/react";
@@ -59,9 +60,11 @@ import {
   importGraph,
   isTool,
   ownerOf,
+  textOf,
 } from "./graph-tools";
 import PlayPalette, { type PaletteTarget } from "./play-palette";
 import type { SansPlayData } from "./results";
+import SansPlayAiNode from "./sans-play-ai-node";
 import SansPlayDeletableEdge from "./sans-play-deletable-edge";
 import SansPlayDetails from "./sans-play-details";
 import SansPlayDevhubDictionaryNode from "./sans-play-devhub-dictionary-node";
@@ -76,6 +79,7 @@ import SansPlayParserNode from "./sans-play-parser-node";
 import SansPlayPhoneticNode from "./sans-play-phonetic-node";
 import SansPlayPratyaharaNode from "./sans-play-pratyahara-node";
 import SansPlaySegmenterNode from "./sans-play-segmenter-node";
+import SansPlaySelection from "./sans-play-selection";
 import SansPlaySplitPairsNode from "./sans-play-split-pairs-node";
 import SansPlaySplitterNode from "./sans-play-splitter-node";
 import useStore, {
@@ -85,8 +89,14 @@ import useStore, {
   useSansPlayStoreApi,
 } from "./sans-play-store";
 import { templateText, type PlayTemplate } from "./sans-play-templates";
-import { PlayTool, TOOLS, toolbarSchemes } from "./sans-play-tools";
+import {
+  FEEDING_TYPES,
+  PlayTool,
+  TOOLS,
+  toolbarSchemes,
+} from "./sans-play-tools";
 import SansPlayTransliterateNode from "./sans-play-transliterate-node";
+import SansPlayWordMeaningsNode from "./sans-play-word-meanings-node";
 import SansPlayWordTaggerNode from "./sans-play-word-tagger-node";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasStorage } from "./use-canvas-storage";
@@ -99,6 +109,8 @@ const selector = (state: RFState) => ({
   onConnect: state.onConnect,
   addTypedNode: state.addTypedNode,
   sendToTool: state.sendToTool,
+  sendManyToTool: state.sendManyToTool,
+  selectNode: state.selectNode,
   layoutPending: state.layoutPending,
   tidy: state.tidy,
   clearAll: state.clearAll,
@@ -129,6 +141,8 @@ const nodeTypes = {
   pratyahara: SansPlayPratyaharaNode,
   meter: SansPlayMeterNode,
   wordTagger: SansPlayWordTaggerNode,
+  wordMeanings: SansPlayWordMeaningsNode,
+  ai: SansPlayAiNode,
   transliterate: SansPlayTransliterateNode,
   segmenter: SansPlaySegmenterNode,
   phoneticSearch: SansPlayPhoneticNode,
@@ -142,9 +156,6 @@ const edgeTypes = {
   sansPlay: SansPlayEdge,
   sansPlayDeletable: SansPlayDeletableEdge,
 };
-
-/** Nodes whose text a tool added from the toolbar can be fed with */
-const FEEDING_TYPES = ["sansPlay", "textInput"];
 
 /** Node types by the titles of their tools, for the Markdown copy */
 const toolTitle = (node: Node) =>
@@ -174,12 +185,20 @@ const downloadText = (text: string, name: string) => {
 
 const FIT = { duration: 300, padding: 0.15, maxZoom: 1 };
 
+/** Takes the words of a split over into the analysis of the verse */
+export type OnUseSplit = (
+  words: string[],
+  scheme?: TransliterationScheme,
+) => void;
+
 function PlayGraph({
   className,
   persistKey,
+  onUseSplit,
 }: {
   className?: string;
   persistKey?: string;
+  onUseSplit?: OnUseSplit;
 }) {
   useCanvasStorage(persistKey);
   const store = useSansPlayStoreApi();
@@ -199,6 +218,8 @@ function PlayGraph({
     onConnect,
     addTypedNode,
     sendToTool,
+    sendManyToTool,
+    selectNode,
     layoutPending,
     tidy,
     clearAll,
@@ -215,6 +236,12 @@ function PlayGraph({
   const layoutReady = useStore(selectLayoutReady);
 
   const { fitView, screenToFlowPosition, deleteElements } = useReactFlow();
+  // On a phone there is no ⌘ or Shift to hold: taps add while this is on
+  const [selecting, setSelecting] = useState(false);
+  const flowStore = useStoreApi();
+  useEffect(() => {
+    flowStore.setState({ multiSelectionActive: selecting });
+  }, [flowStore, selecting]);
   const containerRef = useRef<HTMLDivElement>(null);
   // The theme is only known in the browser; start light like the server does
   const { resolvedTheme } = useTheme();
@@ -250,13 +277,14 @@ function PlayGraph({
     if (ids.length > 0 && !store.getState().running) frame(ids);
   }, [layoutReady, layoutPending, frame, store]);
 
-  const sendTo = (sourceId: string, tool: PlayTool) => {
-    const newId = sendToTool(
-      sourceId,
+  const sendTo = (sourceIds: string[], tool: PlayTool) => {
+    const newId = sendManyToTool(
+      sourceIds,
       tool.key,
       toolbarSchemes(tool, schemeLanguage),
     );
-    if (newId) frame([sourceId, newId]);
+    setSelecting(false);
+    if (newId) frame([...sourceIds, newId]);
   };
 
   /** The middle of what is on screen, in canvas coordinates */
@@ -291,7 +319,7 @@ function PlayGraph({
       selected.length === 1 &&
       FEEDING_TYPES.includes(selected[0].type ?? "")
     ) {
-      sendTo(selected[0].id, tool);
+      sendTo([selected[0].id], tool);
       return;
     }
     addTypedNode(tool.key, {
@@ -508,6 +536,7 @@ function PlayGraph({
             ["Duplicate", "⌘D"],
             ["Select all", "⌘A"],
             ["Select an area", "⇧ drag"],
+            ["Select several", "⌘ click"],
           ].map(([label, keys]) => (
             <div
               key={label}
@@ -664,10 +693,34 @@ function PlayGraph({
         onTemplate={addTemplate}
       />
       {nodeContextMenu}
-      <SansPlayDetails
-        onSendTo={(sourceId, toolKey) => {
-          const tool = TOOLS.find((t) => t.key === toolKey);
-          if (tool) sendTo(sourceId, tool);
+      {!selecting && (
+        <SansPlayDetails
+          onSendTo={(sourceId, toolKey) => {
+            const tool = TOOLS.find((t) => t.key === toolKey);
+            if (tool) sendTo([sourceId], tool);
+          }}
+          onSelectMore={() => setSelecting(true)}
+          onUseSplit={onUseSplit}
+        />
+      )}
+      <SansPlaySelection
+        selecting={selecting}
+        onSend={sendTo}
+        onUseSplit={
+          onUseSplit &&
+          ((ids) => {
+            const words = ids.flatMap((id) => nodes.find((n) => n.id === id) ?? []);
+            onUseSplit(
+              words.map(textOf),
+              words
+                .map((n) => (n.data as Partial<SansPlayData>).scheme)
+                .find(Boolean),
+            );
+          })
+        }
+        onClose={() => {
+          setSelecting(false);
+          selectNode(null);
         }}
       />
     </div>
@@ -681,14 +734,21 @@ function PlayGraph({
 export default function SanscriptPlayGraph({
   className = "h-[calc(100dvh-200px)] min-h-[420px]",
   persistKey,
+  onUseSplit,
 }: {
   className?: string;
   /** Keeps the canvas in this browser under this name */
   persistKey?: string;
+  /** Offered with a split when the canvas belongs to a verse being analysed */
+  onUseSplit?: OnUseSplit;
 }) {
   return (
     <ReactFlowProvider>
-      <PlayGraph className={className} persistKey={persistKey} />
+      <PlayGraph
+        className={className}
+        persistKey={persistKey}
+        onUseSplit={onUseSplit}
+      />
     </ReactFlowProvider>
   );
 }

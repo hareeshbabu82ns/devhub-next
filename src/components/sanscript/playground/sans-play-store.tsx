@@ -32,9 +32,12 @@ import {
   relink,
   runLevels,
   subgraph,
+  textOf,
   textPatch,
   type ResultLink,
 } from "./graph-tools";
+import { defaultAiNodeData, defaultWordMeaningsNodeData } from "./lab-study";
+import { TOOLS } from "./sans-play-tools";
 import { defaultSplitterNodeData } from "./sans-play-splitter-node";
 import { defaultParserNodeData } from "./sans-play-parser-node";
 import { defaultJoinerNodeData } from "./sans-play-joiner-node";
@@ -58,6 +61,8 @@ export type NodeType =
   | "meter"
   | "sandhiJoin"
   | "wordTagger"
+  | "wordMeanings"
+  | "ai"
   | "transliterate"
   | "segmenter"
   | "phoneticSearch"
@@ -88,6 +93,11 @@ const nodeTypeConfigs: Record<string, NodeTypeConfig> = {
   meter: { type: "meter", defaultData: defaultMeterNodeData },
   joiner: { type: "sandhiJoin", defaultData: defaultJoinerNodeData },
   wordTagger: { type: "wordTagger", defaultData: defaultWordTaggerNodeData },
+  wordMeanings: {
+    type: "wordMeanings",
+    defaultData: defaultWordMeaningsNodeData,
+  },
+  ai: { type: "ai", defaultData: defaultAiNodeData },
   transliterate: {
     type: "transliterate",
     defaultData: defaultTransliterateNodeData,
@@ -213,6 +223,13 @@ export type RFState = {
    */
   sendToTool: (
     sourceId: string,
+    nodeTypeKey: string,
+    defaults?: Record<string, unknown>,
+    at?: XYPosition,
+  ) => string | undefined;
+  /** The same for several nodes at once, whose texts it gets in this order */
+  sendManyToTool: (
+    sourceIds: string[],
     nodeTypeKey: string,
     defaults?: Record<string, unknown>,
     at?: XYPosition,
@@ -549,14 +566,21 @@ export const createSansPlayStore = () =>
     const { nodes, edges } = get();
     set({ nodes: moveTo(nodes, layoutAll(nodes, edges)), pendingLayout: [] });
   },
-  sendToTool: (sourceId, nodeTypeKey, defaults, at) => {
+  sendToTool: (sourceId, nodeTypeKey, defaults, at) =>
+    get().sendManyToTool([sourceId], nodeTypeKey, defaults, at),
+  sendManyToTool: (sourceIds, nodeTypeKey, defaults, at) => {
     const { nodes, edges } = get();
-    const source = nodes.find((node) => node.id === sourceId);
-    if (!source) return undefined;
+    const sources = sourceIds.flatMap(
+      (id) => nodes.find((node) => node.id === id) ?? [],
+    );
+    if (sources.length === 0) return undefined;
 
-    const sourceData = source.data as Partial<SansPlayData>;
-    const scheme = sourceData.scheme;
-    const text = sourceData.text ?? sourceData.label ?? "";
+    const scheme = sources
+      .map((node) => (node.data as Partial<SansPlayData>).scheme)
+      .find(Boolean);
+    const between =
+      TOOLS.find((tool) => tool.key === nodeTypeKey)?.joinWith ?? " ";
+    const text = sources.map(textOf).filter(Boolean).join(between);
     const newNode = makeNode(nodeTypeKey, {
       ...defaults,
       ...(scheme ? { schemeFrom: scheme } : {}),
@@ -566,18 +590,21 @@ export const createSansPlayStore = () =>
     });
     if (!newNode) return undefined;
 
-    // to the right of everything the source's tool produced, level with it
+    // to the right of everything the sources' tools produced, level with them
+    const owners = new Set(sources.map(ownerOf));
+    owners.delete(undefined);
     const block = nodes.filter(
-      (node) =>
-        node.id === sourceId ||
-        (sourceData.ownerId && ownerOf(node) === sourceData.ownerId),
+      (node) => sources.includes(node) || owners.has(ownerOf(node)),
     );
     const right = Math.max(
       ...block.map((node) => node.position.x + sizeOf(node).width),
     );
     const position = at
       ? { ...at }
-      : { x: right + LAYOUT.columnGap, y: source.position.y };
+      : {
+          x: right + LAYOUT.columnGap,
+          y: Math.min(...sources.map((node) => node.position.y)),
+        };
     position.y += findClearOffset(
       { ...position, ...sizeOf(newNode) },
       nodes.map(rectOf),
@@ -588,7 +615,10 @@ export const createSansPlayStore = () =>
     record(`add-${newNode.id}`);
     set({
       nodes: [...deselected(nodes), newNode],
-      edges: [...edges, feedEdge(sourceId, newNode.id)],
+      edges: [
+        ...edges,
+        ...sources.map((source) => feedEdge(source.id, newNode.id)),
+      ],
     });
     return newNode.id;
   },

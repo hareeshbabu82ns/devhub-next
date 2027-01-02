@@ -16,6 +16,8 @@ import {
   detectScheme,
 } from "@/lib/sanscript/transliteration";
 import { Textarea } from "@/components/ui/textarea";
+import { textFont } from "@/lib/slokam-analysis/source";
+import { cn } from "@/lib/utils";
 import { BaseNode } from "./BaseNode";
 import TextInputHandle from "./TextInputHandle";
 import {
@@ -104,7 +106,10 @@ function TextInputNode({
           spellCheck="false"
           maxLength={2000}
           // grows with its content up to a point, then scrolls
-          className="nodrag nowheel field-sizing-content max-h-60 resize-none"
+          className={cn(
+            "nodrag nowheel field-sizing-content max-h-60 resize-none",
+            textFont(text),
+          )}
         />
       </div>
       <TextInputHandle id="text" onChange={onConnectedText} delimiter={"\n"} />

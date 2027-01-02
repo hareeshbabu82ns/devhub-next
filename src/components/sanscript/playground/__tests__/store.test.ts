@@ -1,4 +1,5 @@
 import { createSansPlayStore } from "../sans-play-store";
+import { TransliterationScheme } from "@/types/sanscript";
 import { buildItemResults } from "../results";
 
 // the package is ESM only, which Jest cannot load here
@@ -134,5 +135,35 @@ describe("addSetup", () => {
       text: "रामः",
       schemeFrom: "DEVANAGARI",
     });
+  });
+});
+
+describe("sendManyToTool", () => {
+  it("feeds one tool with several words in the given order", () => {
+    const { id, state } = setup();
+    state().setResults(
+      id,
+      buildItemResults(
+        id,
+        [
+          { label: "शान्तिम्", index: 1 },
+          { label: "अचिरेण", index: 2 },
+        ],
+        TransliterationScheme.DEVANAGARI,
+      ),
+    );
+    const [first, second] = state().nodes.filter((n) => n.type === "sansPlay");
+    const joiner = state().sendManyToTool([first.id, second.id], "joiner")!;
+    expect(state().nodes.find((n) => n.id === joiner)!.data).toMatchObject({
+      text: "शान्तिम्,अचिरेण",
+      schemeFrom: "DEVANAGARI",
+      schemeTo: "DEVANAGARI",
+    });
+    expect(
+      state()
+        .edges.filter((e) => e.target === joiner)
+        .map((e) => e.source),
+    ).toEqual([first.id, second.id]);
+    expect(state().sendManyToTool([], "joiner")).toBeUndefined();
   });
 });

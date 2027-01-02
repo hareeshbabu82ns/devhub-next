@@ -31,6 +31,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { textFont } from "@/lib/slokam-analysis/source";
 import { cn } from "@/lib/utils";
 import {
   TRANSLITERATION_SCHEME_LABELS,
@@ -197,10 +199,11 @@ function useToolRuns(
   text: string,
   isLoading: boolean,
   onRun: () => void,
+  canAutoRun: boolean,
 ) {
   const data = useNodesData(id)?.data ?? {};
   const { autoRun: stored, ...input } = data;
-  const autoRun = !!stored;
+  const autoRun = canAutoRun && !!stored;
   const inputKey = JSON.stringify(input);
   const runRef = useRef(onRun);
   useEffect(() => {
@@ -247,6 +250,10 @@ interface SansPlayToolNodeProps {
   inputDelimiter?: string;
   /** Max number of nodes that can feed the text handle (-1: unlimited) */
   inputLimit?: number;
+  /** False for tools that should only run when asked to */
+  canAutoRun?: boolean;
+  /** For tools that show what they are doing: not covered while they run */
+  showsProgress?: boolean;
   children?: ReactNode;
 }
 
@@ -268,11 +275,19 @@ export function SansPlayToolNode({
   onClear,
   inputDelimiter = " ",
   inputLimit = -1,
+  canAutoRun = true,
+  showsProgress = false,
   children,
 }: SansPlayToolNodeProps) {
   const { updateNodeData } = useReactFlow();
   const feedText = useSansPlayStore((state) => state.feedText);
-  const { autoRun, run } = useToolRuns(id, text, isLoading, onRun);
+  const { autoRun, run } = useToolRuns(
+    id,
+    text,
+    isLoading,
+    onRun,
+    canAutoRun,
+  );
 
   const onConnectedText = useCallback(
     (value: string) => {
@@ -283,23 +298,29 @@ export function SansPlayToolNode({
 
   return (
     <NodeStatusIndicator
-      status={isLoading ? "loading" : error ? "error" : "initial"}
+      status={
+        isLoading && !showsProgress ? "loading" : error ? "error" : "initial"
+      }
     >
       <BaseNode className="w-[300px] p-0">
         <NodeHeader className="border-b rounded-t-md bg-muted text-sidebar-foreground">
-          <NodeHeaderIcon>{icon}</NodeHeaderIcon>
+          <NodeHeaderIcon>
+            {isLoading && showsProgress ? <Spinner /> : icon}
+          </NodeHeaderIcon>
           <NodeHeaderTitle>{title}</NodeHeaderTitle>
           <NodeHeaderActions>
             <NodeHeaderDeleteAction />
             <NodeHeaderClearAction onClick={onClear} />
-            <NodeHeaderAction
-              label={autoRun ? "Stop running on change" : "Run on change"}
-              aria-pressed={autoRun}
-              className={cn(autoRun && "text-primary [&_svg]:fill-current")}
-              onClick={() => updateNodeData(id, { autoRun: !autoRun })}
-            >
-              <ZapIcon />
-            </NodeHeaderAction>
+            {canAutoRun && (
+              <NodeHeaderAction
+                label={autoRun ? "Stop running on change" : "Run on change"}
+                aria-pressed={autoRun}
+                className={cn(autoRun && "text-primary [&_svg]:fill-current")}
+                onClick={() => updateNodeData(id, { autoRun: !autoRun })}
+              >
+                <ZapIcon />
+              </NodeHeaderAction>
+            )}
             <NodeHeaderExecuteAction
               onClick={run}
               className={cn(error && "text-red-500")}
@@ -326,7 +347,7 @@ export function SansPlayToolNode({
             autoCapitalize="off"
             spellCheck="false"
             maxLength={500}
-            className="nodrag"
+            className={cn("nodrag", textFont(text))}
           />
           {children}
           {error && (

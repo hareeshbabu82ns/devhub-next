@@ -2,14 +2,27 @@
 
 import type { Edge } from "@xyflow/react";
 import Markdown from "react-markdown";
-import { CheckIcon, CopyIcon, SquareIcon, Volume2Icon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  ListPlusIcon,
+  SplitIcon,
+  SquareIcon,
+  Volume2Icon,
+  XIcon,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSpeakText } from "@/components/inputs/SpeechFieldControls";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
-import { TRANSLITERATION_SCHEME_LABELS } from "@/types/sanscript";
-import { APP_LANGUAGE_OF_SCHEME } from "./graph-tools";
+import { textFont } from "@/lib/slokam-analysis/source";
+import { cn } from "@/lib/utils";
+import {
+  TRANSLITERATION_SCHEME_LABELS,
+  type TransliterationScheme,
+} from "@/types/sanscript";
+import { APP_LANGUAGE_OF_SCHEME, splitOf } from "./graph-tools";
 import type { SansPlayData } from "./results";
 import useSansPlayStore, { type RFState } from "./sans-play-store";
 import { TOOLS } from "./sans-play-tools";
@@ -20,6 +33,13 @@ const selectedResultId = (state: RFState) => {
   return selected.length === 1 && selected[0].type === "sansPlay"
     ? selected[0].id
     : null;
+};
+
+const DESCRIPTION_TITLE: Record<SansPlayData["kind"], string> = {
+  word: "Meanings",
+  entry: "Entry",
+  text: "Answer",
+  group: "About",
 };
 
 const SEND_TO = TOOLS.filter((tool) => tool.key !== "textInput");
@@ -47,9 +67,15 @@ function Section({
  */
 export default function SansPlayDetails({
   onSendTo,
+  onSelectMore,
+  onUseSplit,
 }: {
   /** Adds the tool fed by the given node */
   onSendTo: (sourceId: string, toolKey: string) => void;
+  /** Lets further taps add to the selection */
+  onSelectMore: () => void;
+  /** Takes the words of a split over into the Studio */
+  onUseSplit?: (words: string[], scheme?: TransliterationScheme) => void;
 }) {
   const id = useSansPlayStore(selectedResultId);
   const node = useSansPlayStore((state) =>
@@ -64,6 +90,7 @@ export default function SansPlayDetails({
   if (!id || !node) return null;
   const data = node.data as SansPlayData;
   const text = data.text ?? data.label;
+  const split = onUseSplit ? splitOf(id, { nodes, edges }) : null;
   const labelOf = (nodeId: string) => {
     const other = nodes.find((n) => n.id === nodeId);
     return other?.type === "sansPlay" ? (other.data as SansPlayData) : undefined;
@@ -98,7 +125,12 @@ export default function SansPlayDetails({
     >
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h3 className="break-words text-lg font-semibold leading-snug">
+          <h3
+            className={cn(
+              "break-words text-lg font-semibold leading-snug",
+              textFont(text),
+            )}
+          >
             {data.kind === "group" ? text : data.label}
           </h3>
           {data.kind === "group" && (
@@ -153,6 +185,24 @@ export default function SansPlayDetails({
         </Button>
       </header>
 
+      <div className="flex flex-wrap gap-1.5">
+        {split && (
+          <Button size="sm" onClick={() => onUseSplit?.(split, data.scheme)}>
+            <SplitIcon />
+            Use this split in the Studio
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onSelectMore}
+          title="Pick several words, to join them or look them up together"
+        >
+          <ListPlusIcon />
+          Select more
+        </Button>
+      </div>
+
       {parents.length > 0 && (
         <Section title={parents.length > 1 ? "Possible relations" : "Relation"}>
           <ul className="space-y-1 text-sm">
@@ -182,7 +232,7 @@ export default function SansPlayDetails({
       )}
 
       {data.tags && data.tags.length > 0 && (
-        <Section title="Grammar">
+        <Section title={data.kind === "text" ? "About" : "Grammar"}>
           <div className="flex flex-wrap gap-1">
             {data.tags.map((tag, index) => (
               <Badge key={index} variant="outline" className="font-normal">
@@ -218,8 +268,10 @@ export default function SansPlayDetails({
       )}
 
       {data.description && (
-        <Section title="Entry">
-          <div className="markdown-content text-sm">
+        <Section title={DESCRIPTION_TITLE[data.kind ?? "word"]}>
+          <div
+            className={cn("markdown-content text-sm", textFont(data.description))}
+          >
             <Markdown>{data.description}</Markdown>
           </div>
         </Section>
