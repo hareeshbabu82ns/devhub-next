@@ -68,4 +68,28 @@ const customJestConfig = {
 };
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
-module.exports = createJestConfig(customJestConfig);
+// The HTML parsers below cheerio are published as ES modules only, which Jest
+// has to transform like our own code. next/jest skips node_modules except for a
+// short list ("geist" and parts of Next.js), and offers no way to extend it.
+const ESM_PACKAGES = [
+  "css-what",
+  "dom-serializer",
+  "domelementtype",
+  "domhandler",
+  "domutils",
+  "entities",
+  "htmlparser2",
+  "parse5",
+  "parse5-htmlparser2-tree-adapter",
+  "parse5-parser-stream",
+].join("|");
+
+module.exports = async () => {
+  const config = await createJestConfig(customJestConfig)();
+  return {
+    ...config,
+    transformIgnorePatterns: config.transformIgnorePatterns.map((pattern) =>
+      pattern.replaceAll("(geist|", `(${ESM_PACKAGES}|geist|`),
+    ),
+  };
+};

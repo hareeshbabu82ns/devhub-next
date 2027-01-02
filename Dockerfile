@@ -28,6 +28,7 @@ RUN npm install -g pnpm@${PNPM_VERSION} && npm cache clean --force
 FROM pnpm AS deps
 RUN apk add --no-cache python3 make g++
 COPY package.json pnpm-lock.yaml ./
+COPY patches ./patches
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
     pnpm install --frozen-lockfile --prefer-offline
